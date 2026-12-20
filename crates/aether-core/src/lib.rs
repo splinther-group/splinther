@@ -21,6 +21,7 @@ strictly isolated:
 "]
 
 pub mod backend;
+pub mod config;
 pub mod error;
 pub mod field;
 pub mod io;

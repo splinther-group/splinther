@@ -41,11 +41,13 @@ pub trait ComputeBackend: Send + Sync {
     }
 }
 
-/// Default CPU backend backed by `rayon`'s global thread pool.
+/// Default CPU backend backed by `rayon`'s global thread pool or a dedicated
+/// pool when constructed with [`CpuBackend::with_threads`].
 #[derive(Debug, Clone)]
 pub struct CpuBackend {
     name: String,
     threads: usize,
+    pool: Option<std::sync::Arc<rayon::ThreadPool>>,
 }
 
 impl CpuBackend {
@@ -56,6 +58,25 @@ impl CpuBackend {
         Self {
             name: format!("CPU-Rayon-{threads}T"),
             threads,
+            pool: None,
+        }
+    }
+
+    /// Create a CPU backend with an explicit dedicated rayon pool size.
+    ///
+    /// Useful for deterministic thread-count tests and HPC job pinning.
+    #[must_use]
+    pub fn with_threads(threads: usize) -> Self {
+        let threads = threads.max(1);
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .ok()
+            .map(std::sync::Arc::new);
+        Self {
+            name: format!("CPU-Rayon-{threads}T"),
+            threads,
+            pool,
         }
     }
 
@@ -84,11 +105,19 @@ impl ComputeBackend for CpuBackend {
     }
 
     fn parallel_for(&self, len: usize, f: &(dyn Fn(usize) + Sync + Send)) {
-        (0..len).into_par_iter().for_each(f);
+        if let Some(pool) = &self.pool {
+            pool.install(|| (0..len).into_par_iter().for_each(f));
+        } else {
+            (0..len).into_par_iter().for_each(f);
+        }
     }
 
     fn parallel_sum(&self, len: usize, f: &(dyn Fn(usize) -> f64 + Sync + Send)) -> f64 {
-        (0..len).into_par_iter().map(f).sum()
+        if let Some(pool) = &self.pool {
+            pool.install(|| (0..len).into_par_iter().map(f).sum())
+        } else {
+            (0..len).into_par_iter().map(f).sum()
+        }
     }
 }
 

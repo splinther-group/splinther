@@ -638,6 +638,12 @@ impl SpatialWorld for CsgWorld {
         None
     }
 
+    fn boundary_condition(&self, boundary_id: u32) -> BoundaryCondition {
+        self.surfaces
+            .get(&boundary_id)
+            .map_or(BoundaryCondition::Vacuum, |surface| surface.boundary)
+    }
+
     fn signed_distance(&self, point: DVec3, region: RegionId) -> (f64, DVec3) {
         let Some(csg_region) = self.region_node(region) else {
             return (f64::INFINITY, DVec3::NEG_Y);

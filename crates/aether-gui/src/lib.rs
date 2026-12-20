@@ -1,0 +1,30 @@
+#![deny(missing_docs)]
+#![allow(
+    clippy::doc_markdown,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::too_many_lines,
+    clippy::needless_pass_by_value
+)]
+#![doc = r"
+# AETHER GUI v0.1
+
+Native Linux `egui` + `wgpu` (eframe) application with:
+
+- [`editor`]: comment-preserving TOML editor and schema validation.
+- [`mod@slice`]: headless 2D CSG/SDF/TRISO cross-section rasterization.
+- [`telemetry`]: `crossbeam-channel` live convergence telemetry panel.
+- [`app`]: full application with TOML editor, 2D slicer, 3D mesh heatmap,
+  and live k_eff / Shannon entropy plots.
+"]
+
+pub mod app;
+pub mod editor;
+pub mod slice;
+pub mod telemetry;
+
+pub use app::{AetherGuiApp, run_gui, run_gui_at};
+pub use editor::TomlEditorSession;
+pub use slice::{SliceAxis, SliceRequest, rasterize_slice};
+pub use telemetry::{SolverHandle, TelemetryPanel, spawn_solver};

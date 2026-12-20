@@ -14,10 +14,14 @@ end-to-end integration runner used by `aether-cli --check-phase0`.
 "]
 
 pub mod config;
+pub mod phase1;
 pub mod pipeline;
 
 pub use config::{
-    BoundaryConfig, FractionKindConfig, GeometryConfig, MaterialConfig, NuclideEntry, OutputConfig,
-    ReactorDefinition, RegionConfig, SimulationConfig, SimulationMode, SurfaceConfig,
+    BoundaryConfig, DepletionConfig, DepletionIntegrator, EntropyMeshConfig, EstimatorConfig,
+    FractionKindConfig, GeometryConfig, MaterialConfig, NeutronicsConfig, NuclideEntry,
+    OutputConfig, ReactorDefinition, RegionConfig, SimulationConfig, SimulationMode, SurfaceConfig,
+    TallyConfig, TrackingMode, TrisoLayerConfig, TrisoParticleConfig,
 };
+pub use phase1::{DepletionReport, Phase1Report, deplete_command, run_eigenvalue_command};
 pub use pipeline::{Phase0Report, check_phase0};

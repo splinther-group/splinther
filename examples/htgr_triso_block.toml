@@ -1,0 +1,120 @@
+[simulation]
+name = "htgr_triso_unit_cell"
+mode = "eigenvalue" # Options: "geometry_check", "eigenvalue", "depletion"
+nuclear_data_dir = "/opt/nuclear_data/endfb-viii.0-hdf5"
+seed = 12345
+
+[neutronics]
+particles_per_batch = 10000
+inactive_batches = 30
+active_batches = 100
+tracking = "surface" # Options: "surface", "delta"
+thermal_power_watts = 2500.0
+entropy_mesh = { lower = [-1.0, -1.0, 0.0], upper = [1.0, 1.0, 1.0], dims = [5, 5, 10] }
+
+[materials.uo2_fuel]
+density_g_cm3 = 10.4
+temperature_k = 1100.0
+nuclides = [
+    { name = "U235", fraction = 0.045, kind = "ao" },
+    { name = "U238", fraction = 0.855, kind = "ao" },
+    { name = "O16",  fraction = 0.100, kind = "ao" },
+]
+
+[materials.porous_carbon]
+density_g_cm3 = 1.0
+temperature_k = 900.0
+nuclides = [{ name = "C12", fraction = 1.0, kind = "ao" }]
+
+[materials.pyrolytic_carbon]
+density_g_cm3 = 1.8
+temperature_k = 900.0
+nuclides = [{ name = "C12", fraction = 1.0, kind = "ao" }]
+
+[materials.silicon_carbide]
+density_g_cm3 = 3.2
+temperature_k = 900.0
+nuclides = [{ name = "C12", fraction = 1.0, kind = "ao" }]
+
+[materials.graphite_matrix]
+density_g_cm3 = 1.74
+temperature_k = 900.0
+nuclides = [{ name = "C12", fraction = 1.0, kind = "ao" }]
+sab = ["c_Graphite"]
+
+[materials.helium_coolant]
+eos = "helium"
+pressure_mpa = 7.0
+temperature_k = 850.0
+nuclides = [{ name = "He4", fraction = 1.0, kind = "ao" }]
+
+[geometry]
+representation = "csg"
+pitch_cm = 1.88
+height_cm = 1.0
+
+[[geometry.surfaces]]
+id = 1
+type = "z_cylinder"
+radius_cm = 0.6225 # Fuel compact radius
+
+[[geometry.surfaces]]
+id = 2
+type = "hex_prism_z"
+flat_to_flat_cm = 1.88
+boundary = "reflective"
+
+[[geometry.surfaces]]
+id = 3
+type = "plane"
+point_cm = [0.0, 0.0, 0.0]
+normal = [0.0, 0.0, 1.0]
+boundary = "reflective"
+
+[[geometry.surfaces]]
+id = 4
+type = "plane"
+point_cm = [0.0, 0.0, 1.0]
+normal = [0.0, 0.0, 1.0]
+boundary = "reflective"
+
+[[geometry.regions]]
+id = 1
+name = "fuel_compact"
+material = "graphite_matrix"
+expression = "-1 & -2 & +3 & -4"
+
+[[geometry.regions]]
+id = 2
+name = "moderator_block"
+material = "graphite_matrix"
+expression = "+1 & -2 & +3 & -4"
+
+[geometry.triso.uo2_particle]
+packing_fraction = 0.30
+outer_radius_cm = 0.04275
+layers = [
+    { name = "kernel", radius_cm = 0.02125, material = "uo2_fuel" },
+    { name = "buffer", radius_cm = 0.03125, material = "porous_carbon" },
+    { name = "ipyc",   radius_cm = 0.03525, material = "pyrolytic_carbon" },
+    { name = "sic",    radius_cm = 0.03875, material = "silicon_carbide" },
+    { name = "opyc",   radius_cm = 0.04275, material = "pyrolytic_carbon" },
+]
+matrix_material = "graphite_matrix"
+
+[[tallies]]
+name = "axial_power_profile"
+estimator = "track_length"
+scores = ["heating", "flux"]
+mesh_domain = "core_mesh"
+energy_bins_ev = [1e-5, 0.625, 1e5, 2e7] # 3-group thermal/epithermal/fast
+
+[depletion]
+enabled = false
+chain_file = "/opt/nuclear_data/chain_endfb80_pwr.xml"
+integrator = "cecm" # Options: "predictor", "cecm"
+timesteps_days = [1.0, 5.0, 10.0, 30.0]
+
+[output]
+hdf5_path = "out/htgr_triso_block.h5"
+write_xdmf = true

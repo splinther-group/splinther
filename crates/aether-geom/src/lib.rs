@@ -30,6 +30,7 @@ pub mod lattice;
 pub mod mesh;
 pub mod sdf;
 pub mod traits;
+pub mod triso;
 
 pub use error::{GeomError, Result};
 pub use traits::{BoundaryCondition, Ray, RayHit, RegionId, SpatialWorld};

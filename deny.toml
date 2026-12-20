@@ -29,6 +29,9 @@ allow = [
     # HDF5's BSD-style permissive license, brought in by the bundled
     # hdf5-metno-src build of HDF5 (compatible with MPL-2.0).
     "HDF5",
+    # Font licenses for egui's bundled default fonts.
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
 ]
 # Any GPL, LGPL, or AGPL crate will immediately fail CI.
 

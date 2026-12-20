@@ -38,6 +38,10 @@ pub enum DataError {
     /// Invalid material definition or physical input.
     #[error("invalid input: {0}")]
     InvalidInput(String),
+
+    /// A secondary angle-energy distribution law is not implemented.
+    #[error("unsupported secondary angle-energy law {0}; refusing to drop neutrons")]
+    UnsupportedLaw(i32),
 }
 
 impl From<hdf5_metno::Error> for DataError {

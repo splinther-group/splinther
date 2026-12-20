@@ -23,6 +23,7 @@ use hdf5_metno as hdf5;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{DataError, Result};
+use crate::secondary::SecondaryLaw;
 
 /// Number of logarithmic buckets used by [`EnergyGrid`].
 const BUCKETS: usize = 256;
@@ -139,6 +140,8 @@ pub struct ReactionData {
     pub mt: i32,
     /// One energy grid per tabulated temperature.
     pub grids: Vec<EnergyGrid>,
+    /// Optional secondary angle-energy distribution.
+    pub secondary: Option<SecondaryLaw>,
 }
 
 impl ReactionData {
@@ -388,9 +391,88 @@ fn read_reactions(file: &File, temperatures: &[f64]) -> Result<BTreeMap<i32, Rea
         if grids.len() > temps_len && temps_len > 0 {
             grids.truncate(temps_len);
         }
-        reactions.insert(mt, ReactionData { mt, grids });
+        let secondary = read_secondary_distribution(&group)?;
+        reactions.insert(
+            mt,
+            ReactionData {
+                mt,
+                grids,
+                secondary,
+            },
+        );
     }
     Ok(reactions)
+}
+
+fn read_secondary_distribution(group: &hdf5::Group) -> Result<Option<SecondaryLaw>> {
+    let Ok(sec) = group.group("secondary") else {
+        return Ok(None);
+    };
+    read_secondary_group(&sec).map(Some)
+}
+
+fn read_secondary_group(sec: &hdf5::Group) -> Result<SecondaryLaw> {
+    let law = if let Ok(attr) = sec.attr("law") {
+        attr.read_scalar::<i32>()?
+    } else if let Ok(attr) = sec.attr("type") {
+        let text: VarLenUnicode = attr.read_scalar()?;
+        text.to_string().parse::<i32>().map_err(|_| {
+            DataError::InvalidInput("secondary law attr is not an integer".to_string())
+        })?
+    } else {
+        return Err(DataError::InvalidInput(
+            "secondary group missing integer `law` attribute".to_string(),
+        ));
+    };
+    let f64_attr = |name: &str| -> Result<f64> {
+        sec.attr(name)?
+            .read_scalar::<f64>()
+            .map_err(DataError::from)
+    };
+    let read_pair = |a: &str, b: &str| -> Result<(Vec<f64>, Vec<f64>)> {
+        let first = sec.dataset(a)?.read_raw::<f64>()?;
+        let second = sec.dataset(b)?.read_raw::<f64>()?;
+        Ok((first, second))
+    };
+    match law {
+        3 => {
+            let (energies, probabilities) =
+                if let (Ok(e), Ok(p)) = (sec.dataset("energies"), sec.dataset("probabilities")) {
+                    (e.read_raw::<f64>()?, p.read_raw::<f64>()?)
+                } else {
+                    read_pair("energy", "probabilities")?
+                };
+            SecondaryLaw::discrete(energies, probabilities)
+        }
+        4 => {
+            let (energy_out, pdf) =
+                if let (Ok(e), Ok(p)) = (sec.dataset("energy_out"), sec.dataset("pdf")) {
+                    (e.read_raw::<f64>()?, p.read_raw::<f64>()?)
+                } else {
+                    read_pair("energy", "pdf")?
+                };
+            SecondaryLaw::tabular(energy_out, pdf)
+        }
+        7 => SecondaryLaw::maxwellian(f64_attr("theta_ev").or_else(|_| f64_attr("theta"))?),
+        9 => SecondaryLaw::evaporation(f64_attr("theta_ev").or_else(|_| f64_attr("theta"))?),
+        11 => {
+            let a = f64_attr("a_ev").or_else(|_| f64_attr("a"))?;
+            let b = f64_attr("b_inv_ev").or_else(|_| f64_attr("b"))?;
+            SecondaryLaw::watt(a, b)
+        }
+        44 => {
+            let theta = f64_attr("theta_ev").or_else(|_| f64_attr("theta"))?;
+            let a = f64_attr("a")?;
+            let r = f64_attr("r")?;
+            SecondaryLaw::kalbach_mann(theta, a, r)
+        }
+        61 => {
+            let primary_group = sec.group("primary")?;
+            let primary = read_secondary_group(&primary_group)?;
+            Ok(SecondaryLaw::correlated(primary))
+        }
+        other => Err(DataError::UnsupportedLaw(other)),
+    }
 }
 
 fn read_nu_bar(file: &File) -> Result<NuBarData> {

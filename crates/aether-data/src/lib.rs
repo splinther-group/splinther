@@ -19,14 +19,20 @@ equation of state.
 - [`eos`]: helium coolant properties across HTGR operating ranges.
 "]
 
+pub mod chain;
 pub mod eos;
 mod error;
 pub mod material;
 pub mod nuclide;
 pub mod sab;
+pub mod secondary;
 
+pub use chain::{ChainNuclide, ChainReaction, DecayBranch, DepletionChain, FissionYield};
 pub use eos::{HeliumEos, HeliumProperties};
 pub use error::{DataError, Result};
 pub use material::{FractionKind, Material, MaterialSpec, NuclideFraction, NuclideLibrary};
-pub use nuclide::{EnergyGrid, NuclideData, ReactionData};
+pub use nuclide::{EnergyGrid, NuBarData, NuclideData, ReactionData};
 pub use sab::SabTable;
+pub use secondary::{
+    SecondaryLaw, evaporation_mean_energy, maxwellian_mean_energy, watt_mean_energy,
+};

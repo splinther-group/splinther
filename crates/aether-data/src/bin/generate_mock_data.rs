@@ -46,35 +46,47 @@ fn energy_grid() -> Vec<f64> {
 }
 
 fn xs_values(nuclide: &str, mt: i32, energy: &[f64], temperature: f64) -> Vec<f64> {
-    let a = match nuclide {
-        "U235" => 1.4,
-        "U238" => 2.0,
-        "O16" => 1.2,
-        "He4" => 0.7,
-        _ => 1.0,
-    };
     let temp_factor = 1.0 + 0.01 * ((temperature - 900.0) / 900.0);
     energy
         .iter()
         .map(|&e| {
             let inv_sqrt = 1.0 / e.sqrt();
             let thermal = if e < 1.0 { 5.0 / (0.0253 + e) } else { 0.0 };
+            let (elastic, fission, capture) = match nuclide {
+                "U235" => (
+                    10.0 + 1.0 * inv_sqrt,
+                    10.0 + 80.0 * inv_sqrt + 1.0 * thermal,
+                    0.5 + 10.0 * inv_sqrt + 0.3 * thermal,
+                ),
+                "U238" => (
+                    8.0 + 2.0 * inv_sqrt,
+                    0.001 + 0.05 * inv_sqrt,
+                    0.3 + 0.3 * inv_sqrt + 0.12 * thermal,
+                ),
+                "O16" => (
+                    3.8 + 1.5 * inv_sqrt,
+                    0.0,
+                    0.0002 + 0.0005 * inv_sqrt + 0.0001 * thermal,
+                ),
+                "He4" => (
+                    1.5 + 0.5 * inv_sqrt,
+                    0.0,
+                    0.001 + 0.002 * inv_sqrt + 0.0005 * thermal,
+                ),
+                _ => (
+                    4.8 + 1.2 * inv_sqrt,
+                    0.0,
+                    0.004 + 0.0005 * inv_sqrt + 0.0002 * thermal,
+                ),
+            };
             let raw = match mt {
-                1 => 12.0 * a + 15.0 * a * inv_sqrt + thermal,
-                2 => 8.0 * a + 4.0 * a * inv_sqrt,
-                18 => {
-                    if nuclide == "U235" {
-                        5.0 + 180.0 * inv_sqrt + 0.6 * thermal
-                    } else if nuclide == "U238" {
-                        0.05 + 0.6 * inv_sqrt + 0.02 * thermal
-                    } else {
-                        0.001
-                    }
-                }
-                102 => 0.4 * a + 12.0 * a * inv_sqrt + 0.3 * thermal,
+                1 => elastic + fission + capture,
+                2 => elastic,
+                18 => fission,
+                102 => capture,
                 _ => 0.01,
             };
-            (raw * temp_factor).max(1e-6)
+            ((raw * temp_factor).max(1e-6)).max(1e-9)
         })
         .collect()
 }
@@ -120,6 +132,15 @@ fn write_nuclide(
             .shape([TEMPERATURES.len(), N_ENERGY])
             .create("xs")?;
         xs_ds.write_raw(&xs_flat)?;
+        if mt == 18 {
+            let sec = group.create_group("secondary")?;
+            let law_attr = sec.new_attr::<i32>().shape(()).create("law")?;
+            law_attr.write_scalar(&11_i32)?;
+            let a_attr = sec.new_attr::<f64>().shape(()).create("a_ev")?;
+            a_attr.write_scalar(&0.988e6_f64)?;
+            let b_attr = sec.new_attr::<f64>().shape(()).create("b_inv_ev")?;
+            b_attr.write_scalar(&2.249e-6_f64)?;
+        }
     }
 
     if matches!(name, "U235" | "U238") {

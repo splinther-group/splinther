@@ -79,4 +79,10 @@ pub trait SpatialWorld: Send + Sync {
     /// Differentiable query: returns `(signed_distance, gradient)` to the nearest
     /// boundary of `region`. Negative inside, positive outside.
     fn signed_distance(&self, point: DVec3, region: RegionId) -> (f64, DVec3);
+
+    /// Boundary condition applied to a ray hit with `boundary_id`.
+    /// Defaults to vacuum leakage when the world does not expose surface BCs.
+    fn boundary_condition(&self, _boundary_id: u32) -> BoundaryCondition {
+        BoundaryCondition::Vacuum
+    }
 }

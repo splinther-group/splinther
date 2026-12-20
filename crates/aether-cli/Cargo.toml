@@ -12,10 +12,16 @@ authors.workspace = true
 name = "aether-cli"
 path = "src/main.rs"
 
+[features]
+default = ["neutronics"]
+# Standalone neutronics installation: `cargo install aether-cli --no-default-features --features neutronics`
+neutronics = []
+
 [dependencies]
 aether-core.workspace = true
 aether-data.workspace = true
 aether-geom.workspace = true
+aether-neutronics.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 glam.workspace = true

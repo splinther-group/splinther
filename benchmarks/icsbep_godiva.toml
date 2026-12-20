@@ -1,0 +1,43 @@
+# ICSBEP HEU-MET-FAST-001 (Godiva) bare HEU sphere benchmark.
+# Run with ENDF/B-VIII.0 HDF5 data to compare against OpenMC k_eff.
+[simulation]
+name = "icsbep_godiva"
+mode = "eigenvalue"
+nuclear_data_dir = "/opt/nuclear_data/endfb-viii.0-hdf5"
+seed = 12345
+
+[neutronics]
+particles_per_batch = 2000
+inactive_batches = 10
+active_batches = 30
+tracking = "surface"
+thermal_power_watts = 1.0
+entropy_mesh = { lower = [-9.0, -9.0, -9.0], upper = [9.0, 9.0, 9.0], dims = [5, 5, 5] }
+
+[materials.heu_metal]
+density_g_cm3 = 18.71
+temperature_k = 300.0
+nuclides = [
+    { name = "U235", fraction = 0.9371, kind = "wo" },
+    { name = "U238", fraction = 0.0629, kind = "wo" },
+]
+
+[geometry]
+representation = "csg"
+pitch_cm = 18.0
+height_cm = 18.0
+
+[[geometry.surfaces]]
+id = 1
+type = "sphere"
+radius_cm = 8.7407
+
+[[geometry.regions]]
+id = 1
+name = "heu_sphere"
+material = "heu_metal"
+expression = "-1"
+
+[output]
+hdf5_path = "out/godiva.h5"
+write_xdmf = true

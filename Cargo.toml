@@ -4,7 +4,10 @@ members = [
     "crates/aether-core",
     "crates/aether-geom",
     "crates/aether-data",
+    "crates/aether-neutronics",
     "crates/aether-cli",
+    "crates/aether-py",
+    "crates/aether-gui",
 ]
 
 [workspace.package]
@@ -49,7 +52,25 @@ hdf5-metno = { version = "0.10", features = ["static"] }
 # CLI
 clap = { version = "4.5", features = ["derive"] }
 
+# Phase 1 deterministic RNG & depletion
+rand = "0.9"
+rand_xoshiro = "0.7"
+num-complex = "0.4"
+
+# Phase 1 Python bindings
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py39"] }
+numpy = "0.30"
+
+# Phase 1 native GUI
+eframe = "0.31"
+egui = "0.31"
+egui_plot = "0.31"
+wgpu = "24.0"
+crossbeam-channel = "0.5"
+
 # Internal crates
 aether-core = { path = "crates/aether-core" }
 aether-geom = { path = "crates/aether-geom" }
 aether-data = { path = "crates/aether-data" }
+aether-neutronics = { path = "crates/aether-neutronics" }
+aether-gui = { path = "crates/aether-gui" }

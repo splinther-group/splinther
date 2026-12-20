@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<depletion_chain>
+  <nuclide name="I135" half_life="2.36520E+04" decay_modes="1" reactions="1" decay_energy="1916827.5">
+    <decay type="beta" target="Xe135" branching_ratio="1.0" />
+    <reaction type="(n,gamma)" Q="0.0" target="Xe136" branching_ratio="1.0" />
+  </nuclide>
+  <nuclide name="Xe135" half_life="3.29040E+04" decay_modes="1" reactions="1" decay_energy="567890.1">
+    <decay type="beta" target="Xe136" branching_ratio="1.0" />
+    <reaction type="(n,gamma)" Q="0.0" target="Xe136" branching_ratio="1.0" />
+  </nuclide>
+  <nuclide name="Xe136" decay_modes="0" reactions="0" />
+  <nuclide name="U235" half_life="2.3484E+16" decay_modes="0" reactions="1">
+    <reaction type="fission" Q="200000000.0" />
+    <neutron_fission_yields>
+      <energies>2.53000e-02 5.00000e+05</energies>
+      <fission_yields energy="2.53000e-02">
+        <products>I135 Xe135</products>
+        <data>0.0639 0.003</data>
+      </fission_yields>
+      <fission_yields energy="5.00000e+05">
+        <products>I135 Xe135</products>
+        <data>0.066 0.004</data>
+      </fission_yields>
+    </neutron_fission_yields>
+  </nuclide>
+</depletion_chain>
