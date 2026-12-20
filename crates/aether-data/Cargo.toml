@@ -1,0 +1,17 @@
+[package]
+name = "aether-data"
+description = "OpenMC-compatible HDF5 nuclear data, material builder, and helium EOS"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+hdf5-metno.workspace = true
+
+[lints]
+workspace = true

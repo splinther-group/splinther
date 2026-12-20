@@ -1,0 +1,65 @@
+[simulation]
+name = "htgr_prismatic_unit_cell"
+mode = "geometry_check" # Phase 1 adds: "eigenvalue", "depletion", "coupled_steady"
+nuclear_data_dir = "/opt/nuclear_data/endfb-viii.0-hdf5"
+seed = 42
+
+[materials.triso_compact]
+density_g_cm3 = 1.75
+temperature_k = 1100.0
+# Phase 0 homogenized compact; Phase 1 adds explicit TRISO particle lattices
+nuclides = [
+    { name = "U235", fraction = 0.015, kind = "wo" },
+    { name = "U238", fraction = 0.085, kind = "wo" },
+    { name = "O16",  fraction = 0.014, kind = "wo" },
+    { name = "C12",  fraction = 0.886, kind = "wo" },
+]
+sab = ["c_Graphite"]
+
+[materials.graphite_matrix]
+density_g_cm3 = 1.74
+temperature_k = 900.0
+nuclides = [
+    { name = "C12", fraction = 1.0, kind = "ao" },
+]
+sab = ["c_Graphite"]
+
+[materials.helium_coolant]
+eos = "helium"
+pressure_mpa = 7.0
+temperature_k = 850.0
+nuclides = [
+    { name = "He4", fraction = 1.0, kind = "ao" },
+]
+
+[geometry]
+representation = "csg" # Options: "csg", "sdf", "mesh"
+pitch_cm = 1.88
+height_cm = 79.3
+
+[[geometry.surfaces]]
+id = 1
+type = "z_cylinder"
+radius_cm = 0.6225 # Fuel compact radius
+
+[[geometry.surfaces]]
+id = 2
+type = "hex_prism_z"
+flat_to_flat_cm = 1.88
+boundary = "reflective"
+
+[[geometry.regions]]
+id = 1
+name = "fuel_compact"
+material = "triso_compact"
+expression = "-1 & -2"
+
+[[geometry.regions]]
+id = 2
+name = "moderator_block"
+material = "graphite_matrix"
+expression = "+1 & -2"
+
+[output]
+hdf5_path = "out/htgr_pin_cell.h5"
+write_xdmf = true

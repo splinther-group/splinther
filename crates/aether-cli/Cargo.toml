@@ -1,0 +1,28 @@
+[package]
+name = "aether-cli"
+description = "Unified CLI runner, TOML schema validator, and Phase 0 integration runner"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "aether-cli"
+path = "src/main.rs"
+
+[dependencies]
+aether-core.workspace = true
+aether-data.workspace = true
+aether-geom.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+glam.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

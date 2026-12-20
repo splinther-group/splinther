@@ -1,0 +1,34 @@
+# Build artifacts
+/target/
+**/target/
+
+# Generated outputs & schemas
+/out/
+/schema/
+*.h5
+*.hdf5
+*.xdmf
+*.xmf
+*.msh
+!**/tests/fixtures/**/*.h5
+
+# Editor / OS noise
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Environment & local tooling
+.env
+.env.*
+*.log
+/coverage/
+lcov.info

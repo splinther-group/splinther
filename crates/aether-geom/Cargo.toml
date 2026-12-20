@@ -1,0 +1,18 @@
+[package]
+name = "aether-geom"
+description = "Unified CSG, SDF, mesh, and hex-lattice geometry kernel for AETHER"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+aether-core.workspace = true
+glam.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
