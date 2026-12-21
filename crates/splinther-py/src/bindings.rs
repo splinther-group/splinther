@@ -1,0 +1,187 @@
+//! PyO3 bindings and zero-copy NumPy buffer exposure.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use numpy::PyArray1;
+use numpy::ndarray::Array1;
+use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use pyo3::prelude::*;
+use pyo3::types::PyModule;
+use splinther_neutronics::{NeutronicsError, Simulation, SimulationOverrides, SimulationRun};
+
+fn to_py_err(err: NeutronicsError) -> PyErr {
+    PyRuntimeError::new_err(err.to_string())
+}
+
+/// Python wrapper around an SPLINTHER neutronics simulation.
+#[pyclass(name = "Simulation")]
+pub struct PySimulation {
+    inner: Simulation,
+}
+
+impl std::fmt::Debug for PySimulation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PySimulation").finish_non_exhaustive()
+    }
+}
+
+#[pymethods]
+impl PySimulation {
+    /// Load a simulation from a TOML file path.
+    #[staticmethod]
+    fn from_toml(path: &str) -> PyResult<Self> {
+        let inner = Simulation::from_toml_file(Path::new(path)).map_err(to_py_err)?;
+        Ok(Self { inner })
+    }
+
+    /// Load a simulation from an in-memory TOML string.
+    #[staticmethod]
+    fn from_toml_str(text: &str) -> PyResult<Self> {
+        let inner = Simulation::from_toml_str(text).map_err(to_py_err)?;
+        Ok(Self { inner })
+    }
+
+    /// Run a criticality eigenvalue solve.
+    ///
+    /// Releases the Python GIL while the Rust transport kernel runs.
+    #[pyo3(signature = (particles=None, inactive=None, active=None))]
+    fn run_eigenvalue(
+        &self,
+        py: Python<'_>,
+        particles: Option<usize>,
+        inactive: Option<u32>,
+        active: Option<u32>,
+    ) -> PyResult<PySimulationResult> {
+        let overrides = SimulationOverrides {
+            particles_per_batch: particles,
+            inactive_batches: inactive,
+            active_batches: active,
+        };
+        // Release the GIL for the long-running Rust transport calculation.
+        let run = py
+            .detach(|| self.inner.run_eigenvalue(overrides))
+            .map_err(to_py_err)?;
+        Ok(PySimulationResult::from_run(run))
+    }
+}
+
+/// Python wrapper around eigenvalue results with zero-copy NumPy fields.
+#[pyclass(name = "SimulationResult")]
+pub struct PySimulationResult {
+    keff: f64,
+    keff_std: f64,
+    k_collision: f64,
+    k_track_length: f64,
+    k_absorption: f64,
+    fields: BTreeMap<String, Array1<f64>>,
+    entropy: Array1<f64>,
+}
+
+impl std::fmt::Debug for PySimulationResult {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PySimulationResult")
+            .field("keff", &self.keff)
+            .field("keff_std", &self.keff_std)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PySimulationResult {
+    fn from_run(run: SimulationRun) -> Self {
+        let mut fields = BTreeMap::new();
+        for (key, data) in run.fields.iter() {
+            fields.insert(key.name.clone(), Array1::from(data.values.clone()));
+        }
+        Self {
+            keff: run.result.k_eff,
+            keff_std: run.result.k_eff_std,
+            k_collision: run.result.k_collision,
+            k_track_length: run.result.k_track_length,
+            k_absorption: run.result.k_absorption,
+            fields,
+            entropy: Array1::from(run.result.shannon_entropy.clone()),
+        }
+    }
+}
+
+#[pymethods]
+impl PySimulationResult {
+    /// Effective multiplication factor.
+    #[getter]
+    fn keff(&self) -> f64 {
+        self.keff
+    }
+
+    /// Standard error of `keff`.
+    #[getter]
+    fn keff_std(&self) -> f64 {
+        self.keff_std
+    }
+
+    /// Collision estimator mean.
+    #[getter]
+    fn k_collision(&self) -> f64 {
+        self.k_collision
+    }
+
+    /// Track-length estimator mean.
+    #[getter]
+    fn k_track_length(&self) -> f64 {
+        self.k_track_length
+    }
+
+    /// Absorption estimator mean.
+    #[getter]
+    fn k_absorption(&self) -> f64 {
+        self.k_absorption
+    }
+
+    /// Zero-copy NumPy view over a named field buffer in the Rust registry.
+    #[allow(clippy::needless_lifetimes, clippy::needless_pass_by_value)]
+    fn field<'py>(this: Bound<'py, Self>, name: &str) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let borrowed = this.borrow();
+        let Some(field) = borrowed.fields.get(name) else {
+            return Err(PyValueError::new_err(format!(
+                "field `{name}` not present in result"
+            )));
+        };
+        // SAFETY: The field Array1 is owned by this PySimulationResult and is
+        // never mutated or reallocated after construction. The Python result
+        // object is set as the NumPy base so it keeps the buffer alive.
+        let array = unsafe { PyArray1::borrow_from_array(field, this.clone().into_any()) };
+        Ok(array)
+    }
+
+    /// Zero-copy NumPy view over per-batch Shannon entropy values.
+    #[getter]
+    #[allow(clippy::needless_lifetimes, clippy::needless_pass_by_value)]
+    fn shannon_entropy(this: Bound<'_, Self>) -> Bound<'_, PyArray1<f64>> {
+        let borrowed = this.borrow();
+        // SAFETY: entropy is owned by this object and never reallocated.
+        unsafe { PyArray1::borrow_from_array(&borrowed.entropy, this.clone().into_any()) }
+    }
+
+    /// Zero-copy NumPy view over a named adjoint sensitivity/GPT field.
+    #[allow(clippy::needless_lifetimes, clippy::needless_pass_by_value)]
+    fn adjoint_sensitivity<'py>(
+        this: Bound<'py, Self>,
+        name: &str,
+    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        Self::field(this, name)
+    }
+
+    /// Number of exported field names.
+    fn field_names(&self) -> Vec<String> {
+        self.fields.keys().cloned().collect()
+    }
+}
+
+/// Register the Python extension module.
+#[pymodule]
+#[pyo3(name = "splinther_neutronics")]
+fn splinther_neutronics_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<PySimulation>()?;
+    m.add_class::<PySimulationResult>()?;
+    Ok(())
+}

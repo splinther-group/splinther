@@ -1,0 +1,36 @@
+[package]
+name = "splinther-cli"
+description = "Unified CLI runner, TOML schema validator, and Phase 0 integration runner"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "splinther-cli"
+path = "src/main.rs"
+
+[features]
+default = ["neutronics"]
+# Standalone neutronics installation: `cargo install splinther-cli --no-default-features --features neutronics`
+neutronics = []
+
+[dependencies]
+splinther-core.workspace = true
+splinther-data.workspace = true
+splinther-geom.workspace = true
+splinther-neutronics.workspace = true
+splinther-thermo.workspace = true
+splinther-coupling.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+glam.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

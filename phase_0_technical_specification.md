@@ -8,8 +8,8 @@
 
 ## 1. Phase 0 Exit Gate (Definition of Done)
 
-Phase 0 is complete **only** when the following automated end-to-end integration test (`aether-cli --check-phase0 examples/htgr_pin_cell.toml`) passes in CI on Linux:
-1. Parses `htgr_pin_cell.toml` into strongly typed Rust structs and generates a valid JSON Schema (`schema/aether.schema.json`).
+Phase 0 is complete **only** when the following automated end-to-end integration test (`splinther-cli --check-phase0 examples/htgr_pin_cell.toml`) passes in CI on Linux:
+1. Parses `htgr_pin_cell.toml` into strongly typed Rust structs and generates a valid JSON Schema (`schema/splinther.schema.json`).
 2. Loads at least three nuclides (`U235`, `U238`, `C12` + `c_Graphite` thermal scattering) from an OpenMC-format HDF5 nuclear data library and computes macroscopic total cross-sections $\Sigma_t(E, T)$ at $T = 900\text{ K}$.
 3. Constructs a 3D prismatic HTGR fuel-compact + helium-coolant-channel geometry using both CSG and SDF primitives, and passes $10^6$ deterministic ray-casting and point-location consistency tests with zero lost particles.
 4. Generates a 3D unstructured tetrahedral/hexahedral mesh of the geometry, populates a synthetic analytical scalar field $f(x,y,z)$ via the in-memory `FieldRegistry`, and writes it to a self-describing HDF5 file (readable by `h5dump` / ParaView via XDMF sidecar).
@@ -21,7 +21,7 @@ Phase 0 is complete **only** when the following automated end-to-end integration
 
 ### Directory Structure (Phase 0 Scope)
 ```text
-aether/
+splinther/
 ├── Cargo.toml
 ├── deny.toml                       # Strict MPL-2.0 dependency license guard
 ├── rust-toolchain.toml             # Pinned stable Rust + clippy/rustfmt
@@ -29,10 +29,10 @@ aether/
 ├── examples/
 │   └── htgr_pin_cell.toml          # Canonical Phase 0 integration input
 ├── crates/
-│   ├── aether-core/                # Units, ComputeBackend, FieldRegistry, Traits, TOML/HDF5 I/O
-│   ├── aether-geom/                # CSG, Unstructured Mesh, Differentiable SDFs, Hex Lattices
-│   ├── aether-data/                # OpenMC HDF5 Nuclear Data Loader & Material/EOS Library
-│   └── aether-cli/                 # CLI binary, schema exporter, Phase 0 integration runner
+│   ├── splinther-core/                # Units, ComputeBackend, FieldRegistry, Traits, TOML/HDF5 I/O
+│   ├── splinther-geom/                # CSG, Unstructured Mesh, Differentiable SDFs, Hex Lattices
+│   ├── splinther-data/                # OpenMC HDF5 Nuclear Data Loader & Material/EOS Library
+│   └── splinther-cli/                 # CLI binary, schema exporter, Phase 0 integration runner
 └── docs/
     └── adr/
         └── 0001-phase0-architecture.md
@@ -43,10 +43,10 @@ aether/
 [workspace]
 resolver = "2"
 members = [
-    "crates/aether-core",
-    "crates/aether-geom",
-    "crates/aether-data",
-    "crates/aether-cli",
+    "crates/splinther-core",
+    "crates/splinther-geom",
+    "crates/splinther-data",
+    "crates/splinther-cli",
 ]
 
 [workspace.package]
@@ -54,8 +54,8 @@ version = "0.1.0-alpha.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MPL-2.0"
-repository = "https://github.com/your-org/aether"
-authors = ["AETHER Contributors"]
+repository = "https://github.com/your-org/splinther"
+authors = ["SPLINTHER Contributors"]
 
 [workspace.lints.rust]
 missing_docs = "deny"
@@ -112,9 +112,9 @@ allow = [
 
 ---
 
-## 3. Crate Specification: `aether-core`
+## 3. Crate Specification: `splinther-core`
 
-`aether-core` has **zero physics logic**. It defines the contracts, memory layouts, units, and I/O primitives that allow all future physics crates to remain strictly isolated from one another.
+`splinther-core` has **zero physics logic**. It defines the contracts, memory layouts, units, and I/O primitives that allow all future physics crates to remain strictly isolated from one another.
 
 ### 3.1 Physical Units & Type Safety (`src/units.rs`)
 To prevent catastrophic unit-conversion bugs (e.g., $\text{MeV}$ vs. $\text{eV}$, $\text{cm}$ vs. $\text{m}$, $\text{barns}$ vs. $\text{cm}^2$) without heavy compile-time bloat, define lightweight `#[repr(transparent)]` SI/nuclear newtypes:
@@ -162,14 +162,14 @@ pub struct FieldData {
     pub values: Vec<f64>,   // Contiguous flat buffer for SIMD, HDF5, and PyO3 Buffer Protocol
 }
 
-/// Central in-memory exchange bus managed by `aether-coupling`.
+/// Central in-memory exchange bus managed by `splinther-coupling`.
 pub struct FieldRegistry {
     fields: std::collections::HashMap<FieldKey, FieldData>,
 }
 ```
 
 ### 3.4 Physics Module Lifecycle Trait (`src/module.rs`)
-Every future crate (`aether-neutronics`, `aether-thermo`, `aether-fuel`, etc.) will implement this trait:
+Every future crate (`splinther-neutronics`, `splinther-thermo`, `splinther-fuel`, etc.) will implement this trait:
 ```rust
 pub trait PhysicsModule: Send + Sync {
     /// Module name (e.g., "neutronics-mc", "thermo-porous").
@@ -193,22 +193,22 @@ pub trait PhysicsModule: Send + Sync {
 ```
 
 ### 3.5 HDF5 I/O & Schema Utilities (`src/io.rs`)
-* **Schema Generator:** Function `export_json_schema<T: schemars::JsonSchema>(path: &Path)` so `aether-cli` can automatically emit JSON Schemas for GUI form generation and IDE validation.
+* **Schema Generator:** Function `export_json_schema<T: schemars::JsonSchema>(path: &Path)` so `splinther-cli` can automatically emit JSON Schemas for GUI form generation and IDE validation.
 * **HDF5 Writer/Reader:** Standardized HDF5 group hierarchy:
   ```text
   output.h5
-  ├── /metadata          (Attributes: aether_version, git_sha, timestamp, input_toml_string)
+  ├── /metadata          (Attributes: splinther_version, git_sha, timestamp, input_toml_string)
   ├── /mesh              (Datasets: nodes [N, 3], connectivity [M, K], cell_types [M])
   └── /fields
       └── /step_000000   (Attribute: time_sec; Datasets: power_density [M], temperature [M])
   ```
-* **XDMF Sidecar Writer:** Lightweight XML writer pointing to `output.h5` so users can open any Phase 0 output directly in ParaView before `aether-gui` is built.
+* **XDMF Sidecar Writer:** Lightweight XML writer pointing to `output.h5` so users can open any Phase 0 output directly in ParaView before `splinther-gui` is built.
 
 ---
 
-## 4. Crate Specification: `aether-geom`
+## 4. Crate Specification: `splinther-geom`
 
-`aether-geom` is the spatial backbone designed to simultaneously serve **exact Monte Carlo ray-tracing**, **finite-volume/finite-element meshing**, and **differentiable topology optimization**.
+`splinther-geom` is the spatial backbone designed to simultaneously serve **exact Monte Carlo ray-tracing**, **finite-volume/finite-element meshing**, and **differentiable topology optimization**.
 
 ### 4.1 Unified Spatial Query Trait (`src/traits.rs`)
 ```rust
@@ -261,9 +261,9 @@ pub trait SpatialWorld: Send + Sync {
 
 ---
 
-## 5. Crate Specification: `aether-data`
+## 5. Crate Specification: `splinther-data`
 
-Rather than writing a raw ENDF-6 Fortran-format parser, `aether-data` adopts **OpenMC's open HDF5 nuclear data schema (v2.0)**. This gives immediate access to ENDF/B-VIII.0, JEFF-3.3, and JENDL-5 libraries.
+Rather than writing a raw ENDF-6 Fortran-format parser, `splinther-data` adopts **OpenMC's open HDF5 nuclear data schema (v2.0)**. This gives immediate access to ENDF/B-VIII.0, JEFF-3.3, and JENDL-5 libraries.
 
 ### 5.1 HDF5 Nuclear Data Loader (`src/nuclide.rs`)
 * **Target Schema:** Parse standard OpenMC HDF5 nuclide files (`U235.h5`, `C12.h5`, etc.):
@@ -286,7 +286,7 @@ Rather than writing a raw ENDF-6 Fortran-format parser, `aether-data` adopts **O
 
 ## 6. Initial TOML Input Schema (`examples/htgr_pin_cell.toml`)
 
-Every section below maps 1-to-1 to a `#[derive(Serialize, Deserialize, JsonSchema)]` struct in `aether-core` / `aether-cli`. This ensures the future GUI can render a live form directly from the compiled schema.
+Every section below maps 1-to-1 to a `#[derive(Serialize, Deserialize, JsonSchema)]` struct in `splinther-core` / `splinther-cli`. This ensures the future GUI can render a live form directly from the compiled schema.
 
 ```toml
 [simulation]
@@ -365,16 +365,16 @@ The coding agent should execute the following tasks **strictly in order**, openi
 | Task ID | Crate(s) | Deliverable | Mandatory Verification Test |
 | :--- | :--- | :--- | :--- |
 | **P0.1** | Root, CI | Initialize Cargo workspace, `rust-toolchain.toml`, `deny.toml`, `.github/workflows/ci.yml`. | `cargo check --workspace` & `cargo deny check` pass cleanly. |
-| **P0.2** | `aether-core` | Implement `units.rs`, `backend.rs` (`CpuBackend`), `field.rs` (`FieldRegistry`), `module.rs` (`PhysicsModule`), and HDF5/XDMF writer (`io.rs`). | Unit tests for unit conversions, parallel `rayon` reduction, and HDF5 write $\rightarrow$ read round-trip bit-exact equality. |
-| **P0.3** | `aether-geom` | Implement `SpatialWorld` trait, CSG primitives (`Plane`, `Sphere`, `ZCylinder`, `HexPrismZ`), and boolean expression parser (`-1 & -2`). | $10^6$ random rays cast inside a reflective `HexPrismZ` containing a `ZCylinder`; verify exact distance-to-boundary vs. analytical intersection and zero lost rays. |
-| **P0.4** | `aether-geom` | Implement differentiable `SdfNode` primitives, smooth booleans, sphere-tracer, and 3D hex-prism unstructured mesh generator (`mesh.rs`). | Finite-difference gradient check: verify analytical $\nabla \phi(\mathbf{x})$ matches central finite differences within $10^{-6}$ everywhere off the medial axis. |
-| **P0.5** | `aether-data` | Implement OpenMC HDF5 nuclide & $S(\alpha,\beta)$ reader, log-hash energy lookup, `Material` macroscopic cross-section builder, and `HeliumEos`. | Synthetic HDF5 fixture test (so CI runs without 4GB ENDF downloads) + optional integration test against real `U235.h5`/`C12.h5` verifying $\Sigma_t$ and Helium density at $7\text{ MPa}, 850\text{ K}$ against NIST within $0.5\%$. |
-| **P0.6** | `aether-cli` | Wire TOML parser, `schemars` JSON Schema exporter, and `--check-phase0` end-to-end command using `examples/htgr_pin_cell.toml`. | Full Phase 0 Exit Gate passes in CI; `cargo doc --workspace --no-deps` builds with zero warnings. |
+| **P0.2** | `splinther-core` | Implement `units.rs`, `backend.rs` (`CpuBackend`), `field.rs` (`FieldRegistry`), `module.rs` (`PhysicsModule`), and HDF5/XDMF writer (`io.rs`). | Unit tests for unit conversions, parallel `rayon` reduction, and HDF5 write $\rightarrow$ read round-trip bit-exact equality. |
+| **P0.3** | `splinther-geom` | Implement `SpatialWorld` trait, CSG primitives (`Plane`, `Sphere`, `ZCylinder`, `HexPrismZ`), and boolean expression parser (`-1 & -2`). | $10^6$ random rays cast inside a reflective `HexPrismZ` containing a `ZCylinder`; verify exact distance-to-boundary vs. analytical intersection and zero lost rays. |
+| **P0.4** | `splinther-geom` | Implement differentiable `SdfNode` primitives, smooth booleans, sphere-tracer, and 3D hex-prism unstructured mesh generator (`mesh.rs`). | Finite-difference gradient check: verify analytical $\nabla \phi(\mathbf{x})$ matches central finite differences within $10^{-6}$ everywhere off the medial axis. |
+| **P0.5** | `splinther-data` | Implement OpenMC HDF5 nuclide & $S(\alpha,\beta)$ reader, log-hash energy lookup, `Material` macroscopic cross-section builder, and `HeliumEos`. | Synthetic HDF5 fixture test (so CI runs without 4GB ENDF downloads) + optional integration test against real `U235.h5`/`C12.h5` verifying $\Sigma_t$ and Helium density at $7\text{ MPa}, 850\text{ K}$ against NIST within $0.5\%$. |
+| **P0.6** | `splinther-cli` | Wire TOML parser, `schemars` JSON Schema exporter, and `--check-phase0` end-to-end command using `examples/htgr_pin_cell.toml`. | Full Phase 0 Exit Gate passes in CI; `cargo doc --workspace --no-deps` builds with zero warnings. |
 
 ---
 
 ## 8. Key Risks & Guardrails for Phase 0
 
-* **CI Data Size Risk:** Full ENDF/B-VIII.0 HDF5 libraries are several gigabytes. *Guardrail:* Commit a tiny, valid synthetic HDF5 test fixture (`tests/fixtures/mock_u235.h5`, < 50 KB) generated via a build/test helper so CI tests `aether-data` on every commit without external downloads.
+* **CI Data Size Risk:** Full ENDF/B-VIII.0 HDF5 libraries are several gigabytes. *Guardrail:* Commit a tiny, valid synthetic HDF5 test fixture (`tests/fixtures/mock_u235.h5`, < 50 KB) generated via a build/test helper so CI tests `splinther-data` on every commit without external downloads.
 * **Floating-Point Ray-Tracing Tolerance:** Grazing rays on CSG cylinder/hex boundaries can cause particles to get stuck on surfaces. *Guardrail:* Use a documented geometric bump epsilon ($\epsilon = 10^{-9}\text{ cm}$) and include an explicit grazing-angle stress test in Task P0.3.
 * **HDF5 System Dependency on Linux:** Dynamically linking system `libhdf5-dev` varies across Linux distros. *Guardrail:* Enable `hdf5-metno`'s `static` feature by default (with an opt-in `system-hdf5` feature for HPC clusters) so `cargo build` works out of the box on Ubuntu, Fedora, and Arch.

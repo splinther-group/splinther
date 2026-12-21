@@ -1,46 +1,54 @@
-# AETHER
+# SPLINTHER
 
 Open-source differentiable nuclear multiphysics superapp (Phase 0 foundation +
 Phase 1 standalone neutronics MVP).
 
 ## Workspace
 
-- `crates/aether-core` — units, compute backend, `FieldRegistry`, config schema, HDF5/XDMF I/O
-- `crates/aether-geom` — CSG, differentiable SDFs, unstructured meshes, TRISO lattice/packing
-- `crates/aether-data` — OpenMC-format HDF5 nuclides, secondary laws, depletion chain, helium EOS
-- `crates/aether-neutronics` — continuous-energy Monte Carlo transport, criticality eigenvalue,
+- `crates/splinther-core` — units, compute backend, `FieldRegistry`, config schema, HDF5/XDMF I/O
+- `crates/splinther-geom` — CSG, differentiable SDFs, unstructured meshes, TRISO lattice/packing
+- `crates/splinther-data` — OpenMC-format HDF5 nuclides, secondary laws, depletion chain, helium EOS
+- `crates/splinther-neutronics` — continuous-energy Monte Carlo transport, criticality eigenvalue,
   tallies, CRAM-16 depletion, TRISO double heterogeneity
-- `crates/aether-cli` — `run`, `deplete`, `schema`, and Phase 0 `--check-phase0` runner
-- `crates/aether-py` — PyO3/NumPy bindings (`aether_neutronics`)
-- `crates/aether-gui` — native `egui` + `wgpu` TOML editor, 2D slicer, heatmap, live telemetry
+- `crates/splinther-cli` — `run`, `deplete`, `schema`, and Phase 0 `--check-phase0` runner
+- `crates/splinther-py` — PyO3/NumPy bindings (`splinther_neutronics`)
+- `crates/splinther-gui` — native `egui` + `wgpu` TOML editor, 2D slicer, heatmap, live telemetry
 
 ## Quick start
 
 ```bash
 # Phase 0 exit gate
-cargo run -p aether-cli -- --check-phase0 examples/htgr_pin_cell.toml
+cargo run -p splinther-cli -- --check-phase0 examples/htgr_pin_cell.toml
 
 # Phase 1 eigenvalue run (synthetic fixtures are used automatically when the
 # configured /opt ENDF/B-VIII.0 directory is absent)
-cargo run -p aether-cli -- run examples/htgr_triso_block.toml \
+cargo run -p splinther-cli -- run examples/htgr_triso_block.toml \
   --particles 200 --inactive 2 --active 3
 
 # CRAM-16 depletion
-cargo run -p aether-cli -- deplete examples/htgr_triso_block.toml
+cargo run -p splinther-cli -- deplete examples/htgr_triso_block.toml
 
 # JSON Schema export
-cargo run -p aether-cli -- schema --out schema/aether.schema.json
+cargo run -p splinther-cli -- schema --out schema/splinther.schema.json
 
 # Native GUI (Linux Wayland/X11 + wgpu)
-cargo run -p aether-gui -- examples/htgr_triso_block.toml
+cargo run -p splinther-gui -- examples/htgr_triso_block.toml
 ```
+
+# Phase 2 deterministic + coupled commands
+cargo run -p splinther-cli -- mgxs benchmarks/mhtgr350_coupled_steady.toml
+cargo run -p splinther-cli -- adjoint benchmarks/mms_mg_diffusion.toml
+cargo run -p splinther-cli -- coupled-steady benchmarks/mms_heat_conduction.toml
+
+# Phase 2 numerical verification (run workspace tests)
+cargo test --workspace
 
 Python bindings:
 
 ```bash
-maturin build --release --manifest-path crates/aether-py/Cargo.toml
-pip install target/wheels/aether_neutronics-*.whl
-pytest crates/aether-py/tests -q
+maturin build --release --manifest-path crates/splinther-py/Cargo.toml
+pip install target/wheels/splinther_neutronics-*.whl
+pytest crates/splinther-py/tests -q
 ```
 
 See `docs/adr/0001-phase0-architecture.md` and `docs/adr/0002-phase1-architecture.md`

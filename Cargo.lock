@@ -25,100 +25,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
-name = "aether-cli"
-version = "0.1.0-alpha.0"
-dependencies = [
- "aether-core",
- "aether-data",
- "aether-geom",
- "aether-neutronics",
- "anyhow",
- "clap",
- "glam",
- "schemars",
- "serde",
- "serde_json",
- "toml",
-]
-
-[[package]]
-name = "aether-core"
-version = "0.1.0-alpha.0"
-dependencies = [
- "hdf5-metno",
- "ndarray",
- "rayon",
- "schemars",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "toml",
-]
-
-[[package]]
-name = "aether-data"
-version = "0.1.0-alpha.0"
-dependencies = [
- "hdf5-metno",
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "aether-geom"
-version = "0.1.0-alpha.0"
-dependencies = [
- "aether-core",
- "glam",
- "rayon",
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "aether-gui"
-version = "0.1.0-alpha.0"
-dependencies = [
- "aether-core",
- "aether-geom",
- "aether-neutronics",
- "crossbeam-channel",
- "eframe",
- "egui",
- "egui_plot",
- "glam",
- "serde",
- "toml",
- "toml_edit 0.22.27",
-]
-
-[[package]]
-name = "aether-neutronics"
-version = "0.1.0-alpha.0"
-dependencies = [
- "aether-core",
- "aether-data",
- "aether-geom",
- "glam",
- "num-complex",
- "rand",
- "rand_xoshiro",
- "serde",
- "thiserror 2.0.21",
- "toml",
-]
-
-[[package]]
-name = "aether-py"
-version = "0.1.0-alpha.0"
-dependencies = [
- "aether-core",
- "aether-neutronics",
- "numpy",
- "pyo3",
-]
-
-[[package]]
 name = "ahash"
 version = "0.8.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2821,6 +2727,125 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eda41003dc44290527a59b13432d4a0379379fa074b70174882adfbdfd917844"
 dependencies = [
  "bitflags 2.13.2",
+]
+
+[[package]]
+name = "splinther-cli"
+version = "0.1.0-alpha.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "glam",
+ "schemars",
+ "serde",
+ "serde_json",
+ "splinther-core",
+ "splinther-coupling",
+ "splinther-data",
+ "splinther-geom",
+ "splinther-neutronics",
+ "splinther-thermo",
+ "toml",
+]
+
+[[package]]
+name = "splinther-core"
+version = "0.1.0-alpha.0"
+dependencies = [
+ "hdf5-metno",
+ "ndarray",
+ "rayon",
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
+name = "splinther-coupling"
+version = "0.1.0-alpha.0"
+dependencies = [
+ "glam",
+ "serde",
+ "splinther-core",
+ "splinther-geom",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "splinther-data"
+version = "0.1.0-alpha.0"
+dependencies = [
+ "hdf5-metno",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "splinther-geom"
+version = "0.1.0-alpha.0"
+dependencies = [
+ "glam",
+ "rayon",
+ "serde",
+ "splinther-core",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "splinther-gui"
+version = "0.1.0-alpha.0"
+dependencies = [
+ "crossbeam-channel",
+ "eframe",
+ "egui",
+ "egui_plot",
+ "glam",
+ "serde",
+ "splinther-core",
+ "splinther-geom",
+ "splinther-neutronics",
+ "toml",
+ "toml_edit 0.22.27",
+]
+
+[[package]]
+name = "splinther-neutronics"
+version = "0.1.0-alpha.0"
+dependencies = [
+ "glam",
+ "num-complex",
+ "rand",
+ "rand_xoshiro",
+ "serde",
+ "splinther-core",
+ "splinther-data",
+ "splinther-geom",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
+name = "splinther-py"
+version = "0.1.0-alpha.0"
+dependencies = [
+ "numpy",
+ "pyo3",
+ "splinther-core",
+ "splinther-neutronics",
+]
+
+[[package]]
+name = "splinther-thermo"
+version = "0.1.0-alpha.0"
+dependencies = [
+ "glam",
+ "serde",
+ "splinther-core",
+ "splinther-data",
+ "splinther-geom",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

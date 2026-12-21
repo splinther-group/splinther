@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-20
-- **Deciders:** AETHER Contributors
+- **Deciders:** SPLINTHER Contributors
 - **License:** MPL-2.0
 
 ## Context
@@ -15,10 +15,10 @@ Monte Carlo ray-tracing and differentiable topology optimization.
 
 ## Decisions
 
-1. **Workspace layout.** Four Phase 0 crates: `aether-core` (contracts and I/O),
-   `aether-geom` (CSG, SDF, mesh, lattice), `aether-data` (nuclear data, materials,
-   helium EOS), and `aether-cli` (TOML parsing, schema export, Phase 0 runner).
-   Physics crates only ever depend on `aether-core` (and `aether-geom` for geometry).
+1. **Workspace layout.** Four Phase 0 crates: `splinther-core` (contracts and I/O),
+   `splinther-geom` (CSG, SDF, mesh, lattice), `splinther-data` (nuclear data, materials,
+   helium EOS), and `splinther-cli` (TOML parsing, schema export, Phase 0 runner).
+   Physics crates only ever depend on `splinther-core` (and `splinther-geom` for geometry).
 2. **Static HDF5 by default.** `hdf5-metno` is built with its `static` feature so
    Linux developers do not need a matching system `libhdf5`; an opt-in system
    linking path can be added without changing the public I/O API.

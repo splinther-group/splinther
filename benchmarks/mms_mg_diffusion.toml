@@ -1,0 +1,51 @@
+# Method of Manufactured Solutions: 3D two-group heterogeneous-source diffusion.
+[simulation]
+name = "mms_mg_diffusion"
+mode = "geometry_check"
+nuclear_data_dir = "/opt/nuclear_data/endfb-viii.0-hdf5"
+seed = 2
+
+[neutronics]
+solver = "mg_diffusion"
+groups = 2
+compute_adjoint = true
+thermal_power_watts = 1.0
+
+[thermo]
+mode = "conjugate_block"
+coolant_eos = "helium"
+inlet_temp_k = 600.0
+inlet_pressure_mpa = 7.0
+total_mass_flow_kg_s = 1.0
+
+[materials.uo2_fuel]
+density_g_cm3 = 10.4
+temperature_k = 900.0
+nuclides = [
+    { name = "U235", fraction = 0.045, kind = "ao" },
+    { name = "U238", fraction = 0.855, kind = "ao" },
+    { name = "O16", fraction = 0.100, kind = "ao" },
+]
+
+[materials.graphite_matrix]
+density_g_cm3 = 1.74
+temperature_k = 900.0
+nuclides = [{ name = "C12", fraction = 1.0, kind = "ao" }]
+
+[geometry]
+representation = "csg"
+pitch_cm = 100.0
+height_cm = 100.0
+surfaces = []
+regions = []
+
+[[tallies]]
+name = "mms_flux"
+estimator = "track_length"
+scores = ["flux", "heating"]
+mesh_domain = "core_mesh"
+energy_bins_ev = [1e-5, 0.625, 2e7]
+
+[output]
+hdf5_path = "out/mms_mg_diffusion.h5"
+write_xdmf = true

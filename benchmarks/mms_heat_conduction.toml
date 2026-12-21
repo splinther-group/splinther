@@ -1,0 +1,41 @@
+# Method of Manufactured Solutions: 3D nonlinear solid conduction on unit 1 m cube.
+[simulation]
+name = "mms_heat_conduction"
+mode = "geometry_check"
+nuclear_data_dir = "/opt/nuclear_data/endfb-viii.0-hdf5"
+seed = 1
+
+[neutronics]
+solver = "mg_diffusion"
+groups = 2
+thermal_power_watts = 1.0
+
+[thermo]
+mode = "conjugate_block"
+coolant_eos = "helium"
+inlet_temp_k = 300.0
+inlet_pressure_mpa = 7.0
+total_mass_flow_kg_s = 1.0
+
+[coupling]
+algorithm = "picard"
+relaxation = 0.7
+max_iterations = 20
+power_tol = 1e-6
+temp_tol_k = 1e-4
+
+[materials.graphite_matrix]
+density_g_cm3 = 1.74
+temperature_k = 900.0
+nuclides = [{ name = "C12", fraction = 1.0, kind = "ao" }]
+
+[geometry]
+representation = "csg"
+pitch_cm = 100.0
+height_cm = 100.0
+surfaces = []
+regions = []
+
+[output]
+hdf5_path = "out/mms_heat_conduction.h5"
+write_xdmf = true

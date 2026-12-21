@@ -1,0 +1,19 @@
+[package]
+name = "splinther-coupling"
+description = "In-memory multiphysics coupling: conservative field transfer and Picard/Anderson steady-state orchestration"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+splinther-core.workspace = true
+splinther-geom.workspace = true
+glam.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

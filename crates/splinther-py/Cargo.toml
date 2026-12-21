@@ -1,0 +1,26 @@
+[package]
+name = "splinther-py"
+description = "PyO3 Python bindings for SPLINTHER neutronics"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+name = "splinther_py"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+splinther-core.workspace = true
+splinther-neutronics.workspace = true
+pyo3 = { workspace = true, optional = true }
+numpy = { workspace = true, optional = true }
+
+[features]
+default = ["python"]
+python = ["dep:pyo3", "dep:numpy"]
+
+[lints]
+workspace = true

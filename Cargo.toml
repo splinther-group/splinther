@@ -1,13 +1,15 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/aether-core",
-    "crates/aether-geom",
-    "crates/aether-data",
-    "crates/aether-neutronics",
-    "crates/aether-cli",
-    "crates/aether-py",
-    "crates/aether-gui",
+    "crates/splinther-core",
+    "crates/splinther-geom",
+    "crates/splinther-data",
+    "crates/splinther-neutronics",
+    "crates/splinther-thermo",
+    "crates/splinther-coupling",
+    "crates/splinther-cli",
+    "crates/splinther-py",
+    "crates/splinther-gui",
 ]
 
 [workspace.package]
@@ -15,8 +17,8 @@ version = "0.1.0-alpha.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MPL-2.0"
-repository = "https://github.com/your-org/aether"
-authors = ["AETHER Contributors"]
+repository = "https://github.com/your-org/splinther"
+authors = ["SPLINTHER Contributors"]
 
 [workspace.lints.rust]
 missing_docs = "deny"
@@ -69,8 +71,10 @@ wgpu = "24.0"
 crossbeam-channel = "0.5"
 
 # Internal crates
-aether-core = { path = "crates/aether-core" }
-aether-geom = { path = "crates/aether-geom" }
-aether-data = { path = "crates/aether-data" }
-aether-neutronics = { path = "crates/aether-neutronics" }
-aether-gui = { path = "crates/aether-gui" }
+splinther-core = { path = "crates/splinther-core" }
+splinther-geom = { path = "crates/splinther-geom" }
+splinther-data = { path = "crates/splinther-data" }
+splinther-neutronics = { path = "crates/splinther-neutronics" }
+splinther-thermo = { path = "crates/splinther-thermo" }
+splinther-coupling = { path = "crates/splinther-coupling" }
+splinther-gui = { path = "crates/splinther-gui" }
