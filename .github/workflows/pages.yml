@@ -20,7 +20,7 @@ jobs:
     name: Build Quarto website
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1  # v6.0.3+ supports SHA-256 repositories
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
