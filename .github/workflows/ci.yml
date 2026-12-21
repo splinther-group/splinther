@@ -65,6 +65,9 @@ jobs:
           cargo run -p splinther-cli -- fuel benchmarks/triso_lame_benchmark.toml
           cargo run -p splinther-cli -- mechanics benchmarks/mms_3d_thermoelasticity.toml
           cargo run -p splinther-cli -- transient benchmarks/mhtgr350_dlofc_transient.toml
+          cargo run -p splinther-cli -- plant benchmarks/htgr_brayton_cycle.toml
+          cargo run -p splinther-cli -- shielding benchmarks/shielding_concrete_attenuation.toml
+          cargo check --workspace --all-features
 
       - name: Python bindings wheel smoke test
         run: |

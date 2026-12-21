@@ -45,6 +45,10 @@ cargo run -p splinther-cli -- fuel benchmarks/triso_lame_benchmark.toml
 cargo run -p splinther-cli -- mechanics benchmarks/mms_3d_thermoelasticity.toml
 cargo run -p splinther-cli -- transient benchmarks/mhtgr350_dlofc_transient.toml
 
+# Phase 4 Balance of Plant and shielding
+cargo run -p splinther-cli -- plant benchmarks/htgr_brayton_cycle.toml
+cargo run -p splinther-cli -- shielding benchmarks/shielding_concrete_attenuation.toml
+
 # Numerical verification (run workspace tests)
 cargo test --workspace
 

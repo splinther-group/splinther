@@ -8,6 +8,12 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[features]
+default = []
+gpu-wgpu = []
+gpu-cuda = []
+hpc-mpi = []
+
 [dependencies]
 rayon.workspace = true
 thiserror.workspace = true

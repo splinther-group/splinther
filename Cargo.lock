@@ -804,6 +804,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
+name = "fixedbitset"
+version = "0.5.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5905ec755cc8386d7928353e4d356d2be3e89e81e5ca01fe630a1ca4d08dc175"
+
+[[package]]
 name = "flate2"
 version = "1.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2069,6 +2075,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
+name = "petgraph"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3672b37090dbd86368a4145bc067582552b29c27377cad4e0a306c97f9bd7772"
+dependencies = [
+ "fixedbitset",
+ "indexmap",
+]
+
+[[package]]
 name = "pin-project"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2752,6 +2768,8 @@ dependencies = [
  "splinther-geom",
  "splinther-mechanics",
  "splinther-neutronics",
+ "splinther-plant",
+ "splinther-shielding",
  "splinther-thermo",
  "toml",
 ]
@@ -2862,6 +2880,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "splinther-plant"
+version = "0.1.0-alpha.0"
+dependencies = [
+ "petgraph",
+ "serde",
+ "splinther-core",
+ "splinther-data",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "splinther-py"
 version = "0.1.0-alpha.0"
 dependencies = [
@@ -2870,7 +2899,21 @@ dependencies = [
  "splinther-core",
  "splinther-coupling",
  "splinther-neutronics",
+ "splinther-plant",
+ "splinther-shielding",
  "toml",
+]
+
+[[package]]
+name = "splinther-shielding"
+version = "0.1.0-alpha.0"
+dependencies = [
+ "glam",
+ "serde",
+ "splinther-core",
+ "splinther-data",
+ "splinther-geom",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

@@ -128,3 +128,17 @@ def test_transient_history_zero_copy_series():
     assert times[-1] >= 259200.0 - 1.0
     assert float(peak_t.max()) < 1873.0
     assert float(failure.max()) >= 0.0
+
+
+def test_phase4_backend_and_plant_shielding_apis():
+    assert "CPU" in an.ComputeBackend.auto_select(prefer_gpu=False)
+    assert isinstance(an.ComputeBackend.auto_select(prefer_gpu=True), str)
+    plant = an.PlantSimulation.from_toml(str(ROOT / "benchmarks" / "htgr_brayton_cycle.toml"))
+    result = plant.run_transient()
+    assert result["net_thermal_efficiency"] > 0.2
+    assert result["net_electric_mw"] > 80.0
+    shield = an.ShieldingSimulation.from_toml(
+        str(ROOT / "benchmarks" / "shielding_concrete_attenuation.toml")
+    )
+    transmission = shield.run_with_cadis()
+    assert 0.0 < transmission < 0.01

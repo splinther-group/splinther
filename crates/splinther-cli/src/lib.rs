@@ -17,6 +17,7 @@ pub mod config;
 pub mod phase1;
 pub mod phase2;
 pub mod phase3;
+pub mod phase4;
 pub mod pipeline;
 
 pub use config::{
@@ -35,4 +36,5 @@ pub use phase3::{
     FuelReport, MechanicsReport, TransientReport, fuel_command, mechanics_command,
     transient_command,
 };
+pub use phase4::{PlantReport, ShieldingReport, plant_command, shielding_command};
 pub use pipeline::{Phase0Report, check_phase0};

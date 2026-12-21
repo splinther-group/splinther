@@ -26,9 +26,11 @@ mod error;
 pub mod irradiation;
 pub mod material;
 pub mod nuclide;
+pub mod photoatomic;
 pub mod properties;
 pub mod sab;
 pub mod secondary;
+pub mod steam;
 pub mod triso_properties;
 
 pub use chain::{ChainNuclide, ChainReaction, DecayBranch, DepletionChain, FissionYield};
@@ -38,6 +40,10 @@ pub use error::{DataError, Result};
 pub use irradiation::GraphiteIrradiation;
 pub use material::{FractionKind, Material, MaterialSpec, NuclideFraction, NuclideLibrary};
 pub use nuclide::{EnergyGrid, NuBarData, NuclideData, ReactionData};
+pub use photoatomic::{
+    PhotoatomicCrossSections, icrp74_photon_flux_to_dose_factor,
+    klein_nishina_differential_barns_sr, klein_nishina_total_barns, sample_compton_cosine,
+};
 pub use properties::{
     GraphiteProperties, chiew_glandt_effective_conductivity, compact_effective_conductivity,
     graphite_conductivity, graphite_specific_heat,
@@ -46,4 +52,5 @@ pub use sab::SabTable;
 pub use secondary::{
     SecondaryLaw, evaporation_mean_energy, maxwellian_mean_energy, watt_mean_energy,
 };
+pub use steam::{SteamEos, SteamState};
 pub use triso_properties::{TrisoLayerProperties, TrisoProperties};

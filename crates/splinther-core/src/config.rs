@@ -44,6 +44,12 @@ pub struct ReactorDefinition {
     /// Phase 3 structural mechanics configuration.
     #[serde(default)]
     pub mechanics: MechanicsConfig,
+    /// Phase 4 Balance of Plant configuration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plant: Option<PlantConfig>,
+    /// Phase 4 radiation shielding configuration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shielding: Option<ShieldingConfig>,
 }
 
 /// Simulation mode selected by the input file.
@@ -61,6 +67,8 @@ pub enum SimulationMode {
     CoupledSteady,
     /// Phase 3 coupled transient calculation.
     CoupledTransient,
+    /// Phase 4 core-to-grid load-following transient.
+    CoreToGridTransient,
 }
 
 /// Global simulation configuration.
@@ -76,6 +84,13 @@ pub struct SimulationConfig {
     /// Deterministic random seed.
     #[serde(default = "default_seed")]
     pub seed: u64,
+    /// Adaptive hardware backend selector (`auto`, `cpu`, `wgpu`, `cuda`).
+    #[serde(default = "default_backend")]
+    pub backend: String,
+}
+
+fn default_backend() -> String {
+    "auto".to_string()
 }
 
 const fn default_seed() -> u64 {
@@ -348,6 +363,79 @@ pub struct NeutronicsConfig {
     /// Optional pre-generated MGXS HDF5 library path.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mgxs_library: Option<String>,
+}
+
+/// Balance of Plant thermodynamic cycle configuration.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PlantConfig {
+    /// Cycle type (`indirect_brayton`, `direct_brayton`, `rankine`).
+    #[serde(default = "default_cycle_type")]
+    pub cycle_type: String,
+    /// Nominal target net electric power in MW.
+    #[serde(default = "default_target_mw")]
+    pub target_net_electric_mw: f64,
+}
+
+fn default_cycle_type() -> String {
+    "indirect_brayton".to_string()
+}
+const fn default_target_mw() -> f64 {
+    165.0
+}
+
+impl Default for PlantConfig {
+    fn default() -> Self {
+        Self {
+            cycle_type: default_cycle_type(),
+            target_net_electric_mw: default_target_mw(),
+        }
+    }
+}
+
+/// Radiation shielding and variance reduction configuration.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ShieldingConfig {
+    /// Enable shielding fixed-source calculation.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// Particle types transported.
+    #[serde(default = "default_shield_particles")]
+    pub particles: Vec<String>,
+    /// Variance reduction mode (`analog`, `cadis`, `fw_cadis`).
+    #[serde(default = "default_vr_mode")]
+    pub variance_reduction: String,
+    /// Flux-to-dose conversion data set.
+    #[serde(default = "default_dose_conversion")]
+    pub dose_conversion: String,
+    /// Whether to compute RPV DPA.
+    #[serde(default = "default_true")]
+    pub compute_rpv_dpa: bool,
+    /// Shutdown activation cooling times in days.
+    #[serde(default)]
+    pub shutdown_cooling_days: Vec<f64>,
+}
+
+fn default_shield_particles() -> Vec<String> {
+    vec!["neutron".to_string(), "photon".to_string()]
+}
+fn default_vr_mode() -> String {
+    "fw_cadis".to_string()
+}
+fn default_dose_conversion() -> String {
+    "icrp74_ap".to_string()
+}
+
+impl Default for ShieldingConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            particles: default_shield_particles(),
+            variance_reduction: default_vr_mode(),
+            dose_conversion: default_dose_conversion(),
+            compute_rpv_dpa: true,
+            shutdown_cooling_days: vec![1.0, 7.0, 30.0],
+        }
+    }
 }
 
 /// Diffusion boundary condition family for deterministic neutronics.

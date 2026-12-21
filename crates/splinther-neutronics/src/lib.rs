@@ -31,6 +31,7 @@ pub mod depletion;
 pub mod deterministic;
 pub mod eigenvalue;
 pub mod error;
+pub mod event_mc;
 pub mod kinetics;
 pub mod mgxs;
 pub mod particle;
@@ -49,6 +50,7 @@ pub use eigenvalue::{
     BatchTelemetry, EigenvalueConfig, EigenvalueResult, solve_eigenvalue, solve_eigenvalue_observed,
 };
 pub use error::{NeutronicsError, Result};
+pub use event_mc::{EventCounts, EventPhase, run_event_batch, run_ranked_batch};
 pub use mgxs::{
     FluxWeighting, GroupXs, MgxsLibrary, MgxsSummary, generate_library_from_materials,
     generate_material_mgxs,

@@ -1,0 +1,42 @@
+# HTGR 100% -> 50% -> 100% core-to-grid load-following transient benchmark.
+[simulation]
+name = "htgr_core_to_grid_load_follow"
+mode = "core_to_grid_transient"
+nuclear_data_dir = "/opt/nuclear_data/endfb-viii.0-hdf5"
+seed = 42
+backend = "auto"
+
+[neutronics]
+thermal_power_watts = 3.5e8
+
+[thermo]
+inlet_temp_k = 532.15
+inlet_pressure_mpa = 6.39
+total_mass_flow_kg_s = 157.1
+
+[plant]
+cycle_type = "indirect_brayton"
+target_net_electric_mw = 165.0
+
+[plant.controller]
+mode = "load_follow_pid"
+demand_schedule = [
+    { time_sec = 0.0, power_frac = 1.0 },
+    { time_sec = 600.0, power_frac = 0.5 },
+    { time_sec = 1800.0, power_frac = 1.0 },
+]
+
+[materials.graphite_matrix]
+density_g_cm3 = 1.74
+temperature_k = 900.0
+nuclides = [{ name = "C12", fraction = 1.0, kind = "ao" }]
+
+[geometry]
+representation = "csg"
+pitch_cm = 360.0
+height_cm = 793.0
+surfaces = []
+regions = []
+
+[output]
+hdf5_path = "out/htgr_core_to_grid_load_follow.h5"

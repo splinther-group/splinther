@@ -1,0 +1,35 @@
+# Coupled deep-penetration shielding / FW-CADIS biological concrete benchmark.
+[simulation]
+name = "shielding_concrete_attenuation"
+mode = "geometry_check"
+nuclear_data_dir = "/opt/nuclear_data/endfb-viii.0-hdf5"
+seed = 1
+backend = "auto"
+
+[shielding]
+enabled = true
+particles = ["neutron", "photon"]
+variance_reduction = "fw_cadis"
+dose_conversion = "icrp74_ap"
+compute_rpv_dpa = true
+shutdown_cooling_days = [1.0, 7.0, 30.0]
+
+[materials.concrete]
+density_g_cm3 = 2.3
+temperature_k = 300.0
+nuclides = [{ name = "O16", fraction = 1.0, kind = "ao" }]
+
+[materials.graphite_matrix]
+density_g_cm3 = 1.74
+temperature_k = 900.0
+nuclides = [{ name = "C12", fraction = 1.0, kind = "ao" }]
+
+[geometry]
+representation = "csg"
+pitch_cm = 200.0
+height_cm = 200.0
+surfaces = []
+regions = []
+
+[output]
+hdf5_path = "out/shielding_concrete_attenuation.h5"

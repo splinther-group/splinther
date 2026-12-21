@@ -9,7 +9,8 @@ use clap::{Parser, Subcommand};
 
 use splinther_cli::{
     ReactorDefinition, adjoint_command, check_phase0, coupled_steady_command, deplete_command,
-    fuel_command, mechanics_command, mgxs_command, run_eigenvalue_command, transient_command,
+    fuel_command, mechanics_command, mgxs_command, plant_command, run_eigenvalue_command,
+    shielding_command, transient_command,
 };
 use splinther_core::io::export_json_schema;
 
@@ -27,6 +28,10 @@ struct Cli {
     /// Path where the generated JSON Schema is written.
     #[arg(long, default_value = "schema/splinther.schema.json")]
     schema_out: PathBuf,
+
+    /// Adaptive hardware backend selector (`auto`, `cpu`, `wgpu`, `cuda`).
+    #[arg(long, default_value = "auto")]
+    backend: String,
 
     #[command(subcommand)]
     command: Option<Commands>,
@@ -102,6 +107,18 @@ enum Commands {
     Mechanics {
         /// TOML configuration file.
         #[arg(default_value = "benchmarks/mms_3d_thermoelasticity.toml")]
+        input: PathBuf,
+    },
+    /// Run Balance of Plant cycle and core-to-grid load-follow verification.
+    Plant {
+        /// Reactor TOML definition file.
+        #[arg(default_value = "benchmarks/htgr_brayton_cycle.toml")]
+        input: PathBuf,
+    },
+    /// Run shielding attenuation and CADIS variance-reduction verification.
+    Shielding {
+        /// Reactor TOML definition file.
+        #[arg(default_value = "benchmarks/shielding_concrete_attenuation.toml")]
         input: PathBuf,
     },
     /// Export the JSON Schema for the TOML configuration schema.
@@ -250,6 +267,55 @@ fn main() -> Result<()> {
             println!(
                 "  Maxwell relaxed stress = {:.6} MPa, min det J = {:.6e}, max displacement = {:.3e} m",
                 report.relaxed_stress_mpa, report.min_jacobian_det, report.max_displacement_m
+            );
+            Ok(())
+        }
+        Some(Commands::Plant { input }) => {
+            let selected =
+                splinther_core::hardware::BackendSelection::select(match cli.backend.as_str() {
+                    "cpu" => splinther_core::hardware::BackendKind::Cpu,
+                    "wgpu" => splinther_core::hardware::BackendKind::Wgpu,
+                    "cuda" => splinther_core::hardware::BackendKind::Cuda,
+                    _ => splinther_core::hardware::BackendKind::Auto,
+                });
+            let report = plant_command(&input)
+                .with_context(|| format!("plant failed for {}", input.display()))?;
+            println!("SPLINTHER Balance of Plant: PASS");
+            println!(
+                "  cycle = {}, efficiency = {:.5}",
+                report.cycle_type, report.efficiency
+            );
+            println!(
+                "  net electric = {:.2} MW, energy balance residual = {:.3e} W",
+                report.net_power_w * 1e-6,
+                report.energy_balance_w
+            );
+            println!(
+                "  load-follow power range = {:.2} .. {:.2} MW",
+                report.min_load_power_w * 1e-6,
+                report.max_load_power_w * 1e-6
+            );
+            println!(
+                "  selected backend = {} ({:?})",
+                selected.name, selected.kind
+            );
+            Ok(())
+        }
+        Some(Commands::Shielding { input }) => {
+            let report = shielding_command(&input)
+                .with_context(|| format!("shielding failed for {}", input.display()))?;
+            println!("SPLINTHER shielding: PASS");
+            println!(
+                "  variance reduction = {}, attenuation = {:.3e}",
+                report.variance_reduction, report.attenuation_factor
+            );
+            println!(
+                "  relative error: analog = {:.3e}, biased = {:.3e}, FOM improvement = {:.1}x",
+                report.analog_relative_error, report.biased_relative_error, report.fom_improvement
+            );
+            println!(
+                "  dose rate = {:.3e} mSv/hr, RPV DPA = {:.3e}",
+                report.dose_rate_msv_hr, report.rpv_dpa
             );
             Ok(())
         }

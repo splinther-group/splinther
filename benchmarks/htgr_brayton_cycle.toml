@@ -1,0 +1,58 @@
+# HTGR recuperated helium Brayton Balance of Plant cycle benchmark.
+[simulation]
+name = "htgr_brayton_cycle"
+mode = "geometry_check"
+nuclear_data_dir = "/opt/nuclear_data/endfb-viii.0-hdf5"
+seed = 1
+backend = "auto"
+
+[neutronics]
+thermal_power_watts = 3.5e8
+
+[plant]
+cycle_type = "indirect_brayton"
+target_net_electric_mw = 165.0
+
+[[plant.components]]
+id = "ihx"
+type = "counterflow_hx"
+primary_fluid = "helium"
+secondary_fluid = "helium"
+ua_w_per_k = 8.5e6
+
+[[plant.components]]
+id = "turbine"
+type = "turbine"
+fluid = "helium"
+isentropic_efficiency = 0.92
+pressure_ratio = 2.6
+
+[[plant.components]]
+id = "compressor"
+type = "compressor"
+fluid = "helium"
+isentropic_efficiency = 0.89
+pressure_ratio = 2.65
+
+[plant.controller]
+mode = "load_follow_pid"
+demand_schedule = [
+    { time_sec = 0.0, power_frac = 1.0 },
+    { time_sec = 600.0, power_frac = 0.5 },
+    { time_sec = 1800.0, power_frac = 1.0 },
+]
+
+[materials.graphite_matrix]
+density_g_cm3 = 1.74
+temperature_k = 900.0
+nuclides = [{ name = "C12", fraction = 1.0, kind = "ao" }]
+
+[geometry]
+representation = "csg"
+pitch_cm = 360.0
+height_cm = 793.0
+surfaces = []
+regions = []
+
+[output]
+hdf5_path = "out/htgr_brayton_cycle.h5"

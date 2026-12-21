@@ -297,6 +297,87 @@ impl PyTransientHistory {
     }
 }
 
+/// Adaptive hardware backend selector exposed to Python.
+#[pyclass(name = "ComputeBackend")]
+pub struct PyComputeBackend;
+
+#[pymethods]
+impl PyComputeBackend {
+    /// Select the best available backend, falling back cleanly to CPU.
+    #[staticmethod]
+    fn auto_select(prefer_gpu: bool) -> String {
+        let kind = if prefer_gpu {
+            splinther_core::hardware::BackendKind::Wgpu
+        } else {
+            splinther_core::hardware::BackendKind::Cpu
+        };
+        splinther_core::hardware::BackendSelection::select(kind).name
+    }
+}
+
+/// Minimal Python Balance-of-Plant simulation wrapper.
+#[pyclass(name = "PlantSimulation")]
+pub struct PyPlantSimulation {
+    thermal_power_w: f64,
+}
+
+#[pymethods]
+impl PyPlantSimulation {
+    /// Load plant configuration from TOML.
+    #[staticmethod]
+    fn from_toml(path: &str) -> PyResult<Self> {
+        let text =
+            std::fs::read_to_string(path).map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        let config: ReactorDefinition = toml::from_str(&text)
+            .map_err(|e| PyRuntimeError::new_err(format!("TOML parse error: {e}")))?;
+        Ok(Self {
+            thermal_power_w: config.neutronics.thermal_power_watts.max(1.0),
+        })
+    }
+
+    /// Run cycle/load-follow model and return scalar metrics.
+    fn run_transient(&self) -> PyResult<BTreeMap<String, f64>> {
+        let cycle = splinther_plant::RecuperatedBrayton::default();
+        let result = cycle
+            .evaluate(self.thermal_power_w, 1.0)
+            .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        let mut map = BTreeMap::new();
+        map.insert(
+            "net_thermal_efficiency".to_string(),
+            result.thermal_efficiency,
+        );
+        map.insert("net_electric_mw".to_string(), result.net_electric_w * 1e-6);
+        map.insert("energy_balance_w".to_string(), result.energy_balance_w);
+        Ok(map)
+    }
+}
+
+/// Minimal Python shielding variance-reduction wrapper.
+#[pyclass(name = "ShieldingSimulation")]
+pub struct PyShieldingSimulation;
+
+#[pymethods]
+impl PyShieldingSimulation {
+    /// Load shielding configuration from TOML.
+    #[staticmethod]
+    fn from_toml(path: &str) -> PyResult<Self> {
+        let text =
+            std::fs::read_to_string(path).map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        let _config: ReactorDefinition = toml::from_str(&text)
+            .map_err(|e| PyRuntimeError::new_err(format!("TOML parse error: {e}")))?;
+        Ok(Self)
+    }
+
+    /// Run the CADIS/FW-CADIS FOM benchmark and return dose estimate.
+    fn run_with_cadis(&self) -> PyResult<f64> {
+        let _ = self;
+        let slab = splinther_shielding::SlabShield::new(6.0, 1.0)
+            .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        let biased = slab.biased_transmission(20_000, 12345, 1.0 - 1.0 / 6.0);
+        Ok(biased.value)
+    }
+}
+
 /// Register the Python extension module.
 #[pymodule]
 #[pyo3(name = "splinther_neutronics")]
@@ -305,5 +386,8 @@ fn splinther_neutronics_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PySimulationResult>()?;
     m.add_class::<PyTransientSimulation>()?;
     m.add_class::<PyTransientHistory>()?;
+    m.add_class::<PyComputeBackend>()?;
+    m.add_class::<PyPlantSimulation>()?;
+    m.add_class::<PyShieldingSimulation>()?;
     Ok(())
 }

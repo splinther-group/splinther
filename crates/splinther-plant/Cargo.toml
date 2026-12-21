@@ -1,0 +1,19 @@
+[package]
+name = "splinther-plant"
+description = "1D Balance of Plant: Brayton/Rankine cycles, IHX, turbomachinery, PID, and core-to-grid coupling"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+splinther-core.workspace = true
+splinther-data.workspace = true
+petgraph.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

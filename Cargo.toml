@@ -9,6 +9,8 @@ members = [
     "crates/splinther-coupling",
     "crates/splinther-fuel",
     "crates/splinther-mechanics",
+    "crates/splinther-plant",
+    "crates/splinther-shielding",
     "crates/splinther-cli",
     "crates/splinther-py",
     "crates/splinther-gui",
@@ -61,6 +63,8 @@ rand = "0.9"
 rand_xoshiro = "0.7"
 num-complex = "0.4"
 libm = "0.2"
+petgraph = "0.7"
+bytemuck = { version = "1.21", features = ["derive"] }
 
 # Phase 1 Python bindings
 pyo3 = { version = "0.30", features = ["extension-module", "abi3-py39"] }
@@ -82,4 +86,6 @@ splinther-thermo = { path = "crates/splinther-thermo" }
 splinther-coupling = { path = "crates/splinther-coupling" }
 splinther-fuel = { path = "crates/splinther-fuel" }
 splinther-mechanics = { path = "crates/splinther-mechanics" }
+splinther-plant = { path = "crates/splinther-plant" }
+splinther-shielding = { path = "crates/splinther-shielding" }
 splinther-gui = { path = "crates/splinther-gui" }

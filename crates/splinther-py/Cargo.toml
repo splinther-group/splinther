@@ -16,6 +16,8 @@ crate-type = ["cdylib", "rlib"]
 splinther-core.workspace = true
 splinther-neutronics.workspace = true
 splinther-coupling.workspace = true
+splinther-plant.workspace = true
+splinther-shielding.workspace = true
 toml.workspace = true
 pyo3 = { workspace = true, optional = true }
 numpy = { workspace = true, optional = true }
