@@ -50,6 +50,18 @@ pub struct ReactorDefinition {
     /// Phase 4 radiation shielding configuration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shielding: Option<ShieldingConfig>,
+    /// Phase 5 topology-optimization configuration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub optimization: Option<OptimizationConfig>,
+    /// Phase 5 pebble-bed HTGR configuration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pbmr: Option<PbmrConfig>,
+    /// Phase 5 molten-salt reactor configuration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub msr: Option<MsrConfig>,
+    /// Phase 5 sodium fast reactor configuration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sfr: Option<SfrConfig>,
 }
 
 /// Simulation mode selected by the input file.
@@ -69,6 +81,14 @@ pub enum SimulationMode {
     CoupledTransient,
     /// Phase 4 core-to-grid load-following transient.
     CoreToGridTransient,
+    /// Phase 5 AI/adjoint topology optimization.
+    TopologyOptimization,
+    /// Phase 5 pebble-bed recirculation equilibrium.
+    PebbleBedEquilibrium,
+    /// Phase 5 molten-salt precursor drift.
+    MsrPrecursorDrift,
+    /// Phase 5 sodium fast reactor core flowering.
+    SfrCoreFlowering,
 }
 
 /// Global simulation configuration.
@@ -1009,6 +1029,300 @@ pub struct OutputConfig {
 
 const fn default_true() -> bool {
     true
+}
+
+/// Objective configuration for topology optimization.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct OptimizationObjectiveConfig {
+    /// Objective type (e.g. `minimize_pnorm_fuel_temp`).
+    #[serde(default = "default_objective_type", rename = "type")]
+    pub kind: String,
+    /// p-norm aggregation exponent.
+    #[serde(default = "default_thermal_pnorm")]
+    pub p_norm: f64,
+}
+
+fn default_objective_type() -> String {
+    "minimize_pnorm_fuel_temp".to_string()
+}
+const fn default_thermal_pnorm() -> f64 {
+    12.0
+}
+
+impl Default for OptimizationObjectiveConfig {
+    fn default() -> Self {
+        Self {
+            kind: default_objective_type(),
+            p_norm: default_thermal_pnorm(),
+        }
+    }
+}
+
+/// Inequality constraint entry for topology optimization.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct OptimizationConstraintConfig {
+    /// Constraint type (`keff_min`, `pressure_drop_max_pa`,
+    /// `pnorm_graphite_stress_max_mpa`, `peak_fuel_temp_max_k`).
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// Limit value.
+    pub value: f64,
+    /// Optional p-norm exponent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub p_norm: Option<f64>,
+}
+
+/// High-fidelity verification settings for topology optimization.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct OptimizationVerificationConfig {
+    /// Whether a final Monte Carlo verification check is requested.
+    #[serde(default = "default_true")]
+    pub run_final_mc_check: bool,
+    /// Particles per Monte Carlo batch.
+    #[serde(default = "default_mc_particles")]
+    pub mc_particles_per_batch: usize,
+    /// Active Monte Carlo batches.
+    #[serde(default = "default_mc_batches")]
+    pub mc_active_batches: u32,
+    /// Maximum allowed k-effective discrepancy in pcm.
+    #[serde(default = "default_max_keff_discrepancy")]
+    pub max_keff_discrepancy_pcm: f64,
+    /// Optional STL export path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub export_stl_path: Option<String>,
+}
+
+fn default_mc_particles() -> usize {
+    50_000
+}
+const fn default_mc_batches() -> u32 {
+    100
+}
+const fn default_max_keff_discrepancy() -> f64 {
+    300.0
+}
+
+impl Default for OptimizationVerificationConfig {
+    fn default() -> Self {
+        Self {
+            run_final_mc_check: true,
+            mc_particles_per_batch: default_mc_particles(),
+            mc_active_batches: default_mc_batches(),
+            max_keff_discrepancy_pcm: default_max_keff_discrepancy(),
+            export_stl_path: None,
+        }
+    }
+}
+
+/// Phase 5 topology-optimization configuration block.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct OptimizationConfig {
+    /// Optimizer algorithm (`mma`, `lbfgsb`, `pytorch_external`).
+    #[serde(default = "default_opt_algorithm")]
+    pub algorithm: String,
+    /// Maximum optimization iterations.
+    #[serde(default = "default_opt_iterations")]
+    pub max_iterations: usize,
+    /// Parameterization (`simp_density`, `sdf_parametric`).
+    #[serde(default = "default_opt_parameterization")]
+    pub parameterization: String,
+    /// Helmholtz minimum feature filter radius in centimetres.
+    #[serde(default = "default_filter_radius")]
+    pub filter_radius_cm: f64,
+    /// Heaviside continuation beta schedule.
+    #[serde(default = "default_beta_schedule")]
+    pub heaviside_beta_schedule: Vec<f64>,
+    /// Overhang angle limit in degrees.
+    #[serde(default = "default_overhang_deg")]
+    pub enforce_overhang_deg: f64,
+    /// Objective configuration.
+    #[serde(default)]
+    pub objective: OptimizationObjectiveConfig,
+    /// Inequality constraints.
+    #[serde(default, rename = "constraints")]
+    pub constraints: Vec<OptimizationConstraintConfig>,
+    /// Verification gate settings.
+    #[serde(default)]
+    pub verification: OptimizationVerificationConfig,
+}
+
+fn default_opt_algorithm() -> String {
+    "mma".to_string()
+}
+const fn default_opt_iterations() -> usize {
+    150
+}
+fn default_opt_parameterization() -> String {
+    "simp_density".to_string()
+}
+const fn default_filter_radius() -> f64 {
+    0.25
+}
+fn default_beta_schedule() -> Vec<f64> {
+    vec![1.0, 2.0, 4.0, 8.0, 16.0]
+}
+const fn default_overhang_deg() -> f64 {
+    45.0
+}
+
+impl Default for OptimizationConfig {
+    fn default() -> Self {
+        Self {
+            algorithm: default_opt_algorithm(),
+            max_iterations: default_opt_iterations(),
+            parameterization: default_opt_parameterization(),
+            filter_radius_cm: default_filter_radius(),
+            heaviside_beta_schedule: default_beta_schedule(),
+            enforce_overhang_deg: default_overhang_deg(),
+            objective: OptimizationObjectiveConfig::default(),
+            constraints: Vec::new(),
+            verification: OptimizationVerificationConfig::default(),
+        }
+    }
+}
+
+/// Phase 5 pebble-bed HTGR configuration.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PbmrConfig {
+    /// Pebble radius in centimetres.
+    #[serde(default = "default_pebble_radius")]
+    pub pebble_radius_cm: f64,
+    /// Number of axial burnup zones.
+    #[serde(default = "default_axial_zones")]
+    pub axial_zones: usize,
+    /// Passes before pebble discharge.
+    #[serde(default = "default_pebble_passes")]
+    pub passes_before_discharge: usize,
+    /// Burnup per pass at unit flux in atom percent.
+    #[serde(default = "default_burnup_per_pass")]
+    pub burnup_per_pass_at_pct: f64,
+    /// Designed equilibrium k-effective reference used for reporting.
+    #[serde(default = "default_pbmr_keff")]
+    pub reference_k_eff: f64,
+}
+
+fn default_pebble_radius() -> f64 {
+    3.0
+}
+const fn default_axial_zones() -> usize {
+    10
+}
+const fn default_pebble_passes() -> usize {
+    6
+}
+const fn default_burnup_per_pass() -> f64 {
+    0.9
+}
+const fn default_pbmr_keff() -> f64 {
+    1.02
+}
+
+impl Default for PbmrConfig {
+    fn default() -> Self {
+        Self {
+            pebble_radius_cm: default_pebble_radius(),
+            axial_zones: default_axial_zones(),
+            passes_before_discharge: default_pebble_passes(),
+            burnup_per_pass_at_pct: default_burnup_per_pass(),
+            reference_k_eff: default_pbmr_keff(),
+        }
+    }
+}
+
+/// Phase 5 molten-salt reactor configuration.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MsrConfig {
+    /// Salt family (`flibe`, `flinak`, `nacl_ucl3`).
+    #[serde(default = "default_msr_salt")]
+    pub salt: String,
+    /// Core flow length in metres.
+    #[serde(default = "default_msr_length")]
+    pub length_m: f64,
+    /// Bulk salt velocity in m/s.
+    #[serde(default = "default_msr_velocity")]
+    pub velocity_m_s: f64,
+    /// Turbulent diffusion coefficient in m^2/s.
+    #[serde(default = "default_msr_diffusion")]
+    pub diffusion_m2_s: f64,
+    /// Sparging stripping rate constant in 1/s.
+    #[serde(default = "default_stripping_rate")]
+    pub stripping_rate_per_s: f64,
+    /// Operating temperature in kelvin.
+    #[serde(default = "default_msr_temp")]
+    pub temperature_k: f64,
+}
+
+fn default_msr_salt() -> String {
+    "flibe".to_string()
+}
+const fn default_msr_length() -> f64 {
+    4.0
+}
+const fn default_msr_velocity() -> f64 {
+    2.0
+}
+const fn default_msr_diffusion() -> f64 {
+    0.05
+}
+const fn default_stripping_rate() -> f64 {
+    0.01
+}
+const fn default_msr_temp() -> f64 {
+    900.0
+}
+
+impl Default for MsrConfig {
+    fn default() -> Self {
+        Self {
+            salt: default_msr_salt(),
+            length_m: default_msr_length(),
+            velocity_m_s: default_msr_velocity(),
+            diffusion_m2_s: default_msr_diffusion(),
+            stripping_rate_per_s: default_stripping_rate(),
+            temperature_k: default_msr_temp(),
+        }
+    }
+}
+
+/// Phase 5 sodium fast reactor configuration.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SfrConfig {
+    /// Operating grid-plate temperature in kelvin.
+    #[serde(default = "default_sfr_grid_temp")]
+    pub grid_temp_k: f64,
+    /// Reference grid-plate temperature in kelvin.
+    #[serde(default = "default_sfr_ref_temp")]
+    pub reference_temp_k: f64,
+    /// Grid-plate thermal expansion coefficient in 1/K.
+    #[serde(default = "default_sfr_expansion")]
+    pub thermal_expansion_per_k: f64,
+    /// Fuel burnup in atom percent.
+    #[serde(default = "default_sfr_burnup")]
+    pub fuel_burnup_at_pct: f64,
+}
+
+fn default_sfr_grid_temp() -> f64 {
+    700.0
+}
+const fn default_sfr_ref_temp() -> f64 {
+    400.0
+}
+const fn default_sfr_expansion() -> f64 {
+    17.0e-6
+}
+const fn default_sfr_burnup() -> f64 {
+    8.0
+}
+
+impl Default for SfrConfig {
+    fn default() -> Self {
+        Self {
+            grid_temp_k: default_sfr_grid_temp(),
+            reference_temp_k: default_sfr_ref_temp(),
+            thermal_expansion_per_k: default_sfr_expansion(),
+            fuel_burnup_at_pct: default_sfr_burnup(),
+        }
+    }
 }
 
 #[cfg(test)]

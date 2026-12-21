@@ -11,6 +11,7 @@ members = [
     "crates/splinther-mechanics",
     "crates/splinther-plant",
     "crates/splinther-shielding",
+    "crates/splinther-opt",
     "crates/splinther-cli",
     "crates/splinther-py",
     "crates/splinther-gui",
@@ -88,4 +89,5 @@ splinther-fuel = { path = "crates/splinther-fuel" }
 splinther-mechanics = { path = "crates/splinther-mechanics" }
 splinther-plant = { path = "crates/splinther-plant" }
 splinther-shielding = { path = "crates/splinther-shielding" }
+splinther-opt = { path = "crates/splinther-opt" }
 splinther-gui = { path = "crates/splinther-gui" }

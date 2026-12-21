@@ -142,3 +142,117 @@ def test_phase4_backend_and_plant_shielding_apis():
     )
     transmission = shield.run_with_cadis()
     assert 0.0 < transmission < 0.01
+
+
+def test_phase5_dlpack_zero_copy_pointer_identity():
+    import ctypes
+
+    tensor = an.FieldTensor([1.0, 2.0, 3.5, 4.0])
+    assert len(tensor) == 4
+    assert tensor.shape() == [4]
+    assert tensor.__dlpack_device__() == (1, 0)
+    capsule = tensor.__dlpack__()
+
+    class DLDevice(ctypes.Structure):
+        _fields_ = [("device_type", ctypes.c_int32), ("device_id", ctypes.c_int32)]
+
+    class DLDataType(ctypes.Structure):
+        _fields_ = [
+            ("code", ctypes.c_uint8),
+            ("bits", ctypes.c_uint8),
+            ("lanes", ctypes.c_uint16),
+        ]
+
+    class DLTensor(ctypes.Structure):
+        _fields_ = [
+            ("data", ctypes.c_void_p),
+            ("device", DLDevice),
+            ("ndim", ctypes.c_int32),
+            ("dtype", DLDataType),
+            ("shape", ctypes.POINTER(ctypes.c_int64)),
+            ("strides", ctypes.POINTER(ctypes.c_int64)),
+            ("byte_offset", ctypes.c_uint64),
+        ]
+
+    class DLManagedTensor(ctypes.Structure):
+        _fields_ = [
+            ("dl_tensor", DLTensor),
+            ("manager_ctx", ctypes.c_void_p),
+            ("deleter", ctypes.c_void_p),
+        ]
+
+    get_pointer = ctypes.pythonapi.PyCapsule_GetPointer
+    get_pointer.restype = ctypes.c_void_p
+    get_pointer.argtypes = [ctypes.py_object, ctypes.c_char_p]
+    ptr = get_pointer(capsule, b"dltensor")
+    managed = DLManagedTensor.from_address(ptr)
+    assert managed.dl_tensor.data == tensor.data_ptr()
+    assert managed.dl_tensor.ndim == 1
+    assert managed.dl_tensor.dtype.code == 2  # kDLFloat
+    assert managed.dl_tensor.dtype.bits == 64
+    assert managed.dl_tensor.device.device_type == 1  # kDLCPU
+    assert managed.dl_tensor.shape[0] == 4
+    view = tensor.to_numpy()
+    assert isinstance(view, np.ndarray)
+    assert view[2] == 3.5
+
+
+def test_phase5_coupled_adjoint_differentiable_reactor_and_pod():
+    reactor = an.DifferentiableReactor(6)
+    theta = [0.3, 0.5, 0.7, 0.4, 0.6, 0.45]
+    value, grad = reactor.value_and_grad(theta)
+    assert np.isfinite(value)
+    assert len(grad) == len(theta)
+    # Central finite-difference comparison against the Python-exposed adjoint.
+    eps = 1e-6
+    for i in range(len(theta)):
+        plus = list(theta)
+        minus = list(theta)
+        plus[i] += eps
+        minus[i] -= eps
+        fd = (reactor.forward_value(plus) - reactor.forward_value(minus)) / (2.0 * eps)
+        assert abs(fd - grad[i]) / max(abs(fd), 1e-10) < 1e-4
+    # POD ROM surrogate reconstruction helper.
+    snapshots = [
+        [500.0 + 0.1 * k * np.sin(0.3 * i) + 0.2 * k * k for i in range(8)]
+        for k in range(5)
+    ]
+    coefficients = [1.0, -0.5]
+    reconstructed = an.pod_reconstruct(snapshots, 2, coefficients)
+    assert len(reconstructed) == 8
+    assert all(np.isfinite(reconstructed))
+
+
+def test_phase5_python_package_layout_and_optional_ml_bridges():
+    import importlib
+
+    splinther_pkg = importlib.import_module("splinther")
+    assert hasattr(splinther_pkg, "__file__")
+    try:
+        import torch  # noqa: F401
+        torch_available = True
+    except ImportError:
+        torch_available = False
+    if not torch_available:
+        with pytest.raises(ImportError):
+            importlib.import_module("splinther.torch")
+    else:
+        import torch
+        from splinther.torch import DifferentiableReactor
+
+        root = Path(__file__).resolve().parents[3]
+        engine = DifferentiableReactor(str(root / "benchmarks" / "htgr_generative_topo_opt.toml"))
+        theta = torch.tensor(
+            [0.3, 0.5, 0.7, 0.4, 0.6, 0.45] * 4,
+            dtype=torch.float64,
+            requires_grad=True,
+        )
+        assert torch.autograd.gradcheck(lambda t: engine(t), (theta,), eps=1e-6, atol=1e-3)
+    try:
+        import jax  # noqa: F401
+        jax_available = True
+    except ImportError:
+        jax_available = False
+    if not jax_available:
+        with pytest.raises(ImportError):
+            importlib.import_module("splinther.jax")

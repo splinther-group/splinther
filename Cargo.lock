@@ -2768,6 +2768,7 @@ dependencies = [
  "splinther-geom",
  "splinther-mechanics",
  "splinther-neutronics",
+ "splinther-opt",
  "splinther-plant",
  "splinther-shielding",
  "splinther-thermo",
@@ -2880,6 +2881,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "splinther-opt"
+version = "0.1.0-alpha.0"
+dependencies = [
+ "glam",
+ "serde",
+ "splinther-core",
+ "splinther-coupling",
+ "splinther-geom",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "splinther-plant"
 version = "0.1.0-alpha.0"
 dependencies = [
@@ -2899,6 +2912,7 @@ dependencies = [
  "splinther-core",
  "splinther-coupling",
  "splinther-neutronics",
+ "splinther-opt",
  "splinther-plant",
  "splinther-shielding",
  "toml",

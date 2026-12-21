@@ -1,7 +1,9 @@
 # SPLINTHER
 
-Open-source differentiable nuclear multiphysics superapp (Phase 0 foundation +
-Phase 1 standalone neutronics MVP).
+Open-source differentiable nuclear multiphysics superapp. The workspace
+currently implements Phases 0–5 as pragmatic, test-verified subsets; see
+`CAVEAT.md` for the authoritative limitations and deferred hardware/reference
+validation list.
 
 ## Workspace
 
@@ -10,9 +12,15 @@ Phase 1 standalone neutronics MVP).
 - `crates/splinther-data` — OpenMC-format HDF5 nuclides, secondary laws, depletion chain, helium EOS
 - `crates/splinther-neutronics` — continuous-energy Monte Carlo transport, criticality eigenvalue,
   tallies, CRAM-16 depletion, TRISO double heterogeneity
-- `crates/splinther-cli` — `run`, `deplete`, `schema`, and Phase 0 `--check-phase0` runner
-- `crates/splinther-py` — PyO3/NumPy bindings (`splinther_neutronics`)
-- `crates/splinther-gui` — native `egui` + `wgpu` TOML editor, 2D slicer, heatmap, live telemetry
+- `crates/splinther-thermo` — 3D solid FVM conduction, 1D channels, porous media, pebble/liquid-metal correlations
+- `crates/splinther-fuel` — TRISO thermo-mechanics, fission-gas diffusion, metallic pins, MSR Xe stripping
+- `crates/splinther-mechanics` — `Hex8` thermo-elastic FEM, irradiation creep, mesh deformation, core flowering
+- `crates/splinther-plant` — 1D BoP network, recuperated Brayton / Rankine cycles, PID load-following
+- `crates/splinther-shielding` — photon/Klein-Nishina attenuation, CADIS/FW-CADIS weight windows, dose/DPA/activation
+- `crates/splinther-opt` — SIMP/Helmholtz parameterization, coupled block-adjoint, MMA-style optimizer, POD-ROM, STL export
+- `crates/splinther-cli` — typed TOML schema, `run`, `deplete`, `adjoint`, `transient`, `plant`, `shielding`, `optimize`, `verify-design`, `export-cad`, `pbmr`, `msr`, `sfr`
+- `crates/splinther-py` — PyO3/NumPy bindings (`splinther_neutronics`) + CPU DLPack and optional Torch/JAX differentiable adapters
+- `crates/splinther-gui` — native `egui` + `wgpu` editor/slicer/telemetry plus headless studio Pareto/topology helpers
 
 ## Quick start
 
@@ -60,5 +68,7 @@ pip install target/wheels/splinther_neutronics-*.whl
 pytest crates/splinther-py/tests -q
 ```
 
-See `docs/adr/0001-phase0-architecture.md` and `docs/adr/0002-phase1-architecture.md`
-for architecture and verification notes.
+See `docs/adr/` (0001–0006) for architecture and verification notes, and
+`CAVEAT.md` for known limitations. Phase 5 verification in CPU-only CI covers
+reduced surrogate models; real GPU MC, Torch/JAX gradcheck, and PBMR/MSR/SFR
+reference benchmarks remain external/hardware-gated follow-ups.

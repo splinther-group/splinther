@@ -19,6 +19,7 @@
 //! - [`fp_diffusion`]: 1D spherical Crank-Nicolson Fickian diffusion.
 //! - [`traits`]: extensible `FuelElementModel` contract.
 
+pub mod advanced;
 pub mod error;
 pub mod fp_diffusion;
 pub mod gas_pressure;
@@ -27,6 +28,7 @@ pub mod traits;
 pub mod triso_mech;
 pub mod weibull;
 
+pub use advanced::{MetallicFuelModel, MetallicFuelPin, MsrFuelChemistry, metallic_pin_field_keys};
 pub use error::{FuelError, Result};
 pub use fp_diffusion::{
     DiffusionResult, SphericalDiffusion, arrhenius_diffusivity, booth_release_fraction,

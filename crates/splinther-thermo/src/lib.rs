@@ -25,6 +25,7 @@
 //!   `coolant_temp` into the shared `FieldRegistry`.
 
 pub mod adjoint;
+pub mod advanced;
 pub mod channel_1d;
 pub mod error;
 pub mod module;
@@ -36,6 +37,10 @@ pub mod transient;
 pub use adjoint::{
     SmoothPeakTemperatureObjective, ThermalAdjointSolution, solve_thermal_adjoint,
     thermal_adjoint_for_solution,
+};
+pub use advanced::{
+    LiquidMetalCorrelation, cheng_todreas_friction, kta_pebble_pressure_gradient_pa_m,
+    liquid_metal_nusselt, wakao_nusselt, zbs_effective_conductivity_w_m_k,
 };
 pub use channel_1d::{
     ChannelGeometry, ChannelInlet, ChannelSolution, ChannelThermalBoundary, friction_factor,

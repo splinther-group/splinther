@@ -23,6 +23,7 @@ pub mod app;
 pub mod editor;
 pub mod pid_view;
 pub mod slice;
+pub mod studio;
 pub mod telemetry;
 pub mod timeline;
 
@@ -30,5 +31,8 @@ pub use app::{SplintherGuiApp, run_gui, run_gui_at};
 pub use editor::TomlEditorSession;
 pub use pid_view::{PidNode, layout_pid_loop, log_dose_color};
 pub use slice::{SliceAxis, SliceRequest, rasterize_slice};
+pub use studio::{
+    ParetoExplorer, ParetoPoint, TopologyEvolutionView, TopologyFrame, design_report_markdown,
+};
 pub use telemetry::{ResidualPanel, ResidualTelemetry, SolverHandle, TelemetryPanel, spawn_solver};
 pub use timeline::{TransientTimeline, deformed_vertices};

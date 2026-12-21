@@ -1,7 +1,7 @@
 # Project Master Plan: Open-Source Differentiable Nuclear Multiphysics Superapp
 
 > **Document Purpose:** Master architecture, technical specification, and multi-year execution roadmap designed to be ingested by an agentic engineering client and human contributors.
-> **Working Codename:** `SPLINTHER` (Adaptive Engine for Thermal, High-Energy, & Reactor Multiphysics) — *placeholder*
+> **Working Codename:** `SPLINTHER`
 > **License:** Mozilla Public License 2.0 (`MPL-2.0`)
 > **Primary Platform:** Linux (`x86_64` / `aarch64`)
 > **Core Language:** Rust (with Python bindings via `PyO3` and native/GPU-accelerated GUI)

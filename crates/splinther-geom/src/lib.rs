@@ -29,13 +29,17 @@ pub mod deform;
 mod error;
 pub mod lattice;
 pub mod mesh;
+pub mod pebble;
 pub mod sdf;
+pub mod stl;
 pub mod topology;
 pub mod traits;
 pub mod triso;
 
 pub use deform::{apply_displacements, minimum_jacobian_determinant, verify_positive_jacobians};
 pub use error::{GeomError, Result};
+pub use pebble::{Pebble, PebbleBed, pack_pebbles};
+pub use stl::{SurfaceMesh, extract_voxel_isosurface, write_binary_stl, write_obj};
 pub use topology::{Face, MeshTopology};
 pub use traits::{BoundaryCondition, Ray, RayHit, RegionId, SpatialWorld};
 

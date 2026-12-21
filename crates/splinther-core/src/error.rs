@@ -43,6 +43,10 @@ pub enum CoreError {
     #[error("HDF5 error: {0}")]
     Hdf5(String),
 
+    /// A solver or correlation received a non-physical parameter.
+    #[error("invalid parameter: {0}")]
+    InvalidParameter(String),
+
     /// Requested output format or feature is not implemented yet.
     #[error("unsupported: {0}")]
     Unsupported(String),

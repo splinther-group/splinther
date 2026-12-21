@@ -18,6 +18,7 @@ pub mod phase1;
 pub mod phase2;
 pub mod phase3;
 pub mod phase4;
+pub mod phase5;
 pub mod pipeline;
 
 pub use config::{
@@ -37,4 +38,8 @@ pub use phase3::{
     transient_command,
 };
 pub use phase4::{PlantReport, ShieldingReport, plant_command, shielding_command};
+pub use phase5::{
+    MsrReport, OptimizeReport, PbmrReport, SfrReport, VerifyReport, export_cad_command,
+    msr_command, optimize_command, pbmr_command, sfr_command, verify_design_command,
+};
 pub use pipeline::{Phase0Report, check_phase0};

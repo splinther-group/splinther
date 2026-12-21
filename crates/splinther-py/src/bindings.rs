@@ -1,5 +1,6 @@
 //! PyO3 bindings and zero-copy NumPy buffer exposure.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -378,9 +379,247 @@ impl PyShieldingSimulation {
     }
 }
 
+/// C ABI DLPack structures for zero-copy tensor exchange.
+#[repr(C)]
+struct DlDevice {
+    device_type: i32,
+    device_id: i32,
+}
+
+#[repr(C)]
+struct DlDataType {
+    code: u8,
+    bits: u8,
+    lanes: u16,
+}
+
+#[repr(C)]
+struct DLTensor {
+    data: *mut std::ffi::c_void,
+    device: DlDevice,
+    ndim: i32,
+    dtype: DlDataType,
+    shape: *mut i64,
+    strides: *mut i64,
+    byte_offset: u64,
+}
+
+#[repr(C)]
+struct DLManagedTensor {
+    dl_tensor: DLTensor,
+    manager_ctx: *mut std::ffi::c_void,
+    deleter: Option<unsafe extern "C" fn(*mut DLManagedTensor)>,
+}
+
+struct DlpackMeta {
+    shape: [i64; 1],
+    strides: [i64; 1],
+}
+
+struct DlpackHandle {
+    managed: Box<DLManagedTensor>,
+    _meta: Box<DlpackMeta>,
+}
+
+/// Zero-copy CPU float64 tensor owning a Rust `Box<[f64]>` and exposing the
+/// Python DLPack protocol (`__dlpack__`, `__dlpack_device__`).
+#[pyclass(name = "FieldTensor", unsendable)]
+pub struct PyFieldTensor {
+    data: Box<[f64]>,
+    handle: RefCell<Option<Box<DlpackHandle>>>,
+}
+
+impl std::fmt::Debug for PyFieldTensor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FieldTensor")
+            .field("len", &self.data.len())
+            .field("handle_initialized", &self.handle.borrow().is_some())
+            .finish()
+    }
+}
+
+#[pymethods]
+impl PyFieldTensor {
+    /// Create a field tensor from a sequence of float64 values.
+    #[new]
+    fn new(values: Vec<f64>) -> Self {
+        Self {
+            data: values.into_boxed_slice(),
+            handle: RefCell::new(None),
+        }
+    }
+
+    /// Number of elements.
+    fn __len__(&self) -> usize {
+        self.data.len()
+    }
+
+    /// Raw address of the underlying Rust buffer.
+    fn data_ptr(&self) -> usize {
+        self.data.as_ptr() as usize
+    }
+
+    /// Shape as a list of dimensions.
+    fn shape(&self) -> Vec<usize> {
+        vec![self.data.len()]
+    }
+
+    /// Return a read-only NumPy view over the Rust buffer (zero copy).
+    fn to_numpy<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+        // SAFETY: The NumPy view borrows the buffer only for the lifetime of
+        // this Python wrapper and never outlives the owning PyFieldTensor.
+        let slice = unsafe { std::slice::from_raw_parts(self.data.as_ptr(), self.data.len()) };
+        PyArray1::from_slice(py, slice)
+    }
+
+    /// DLPack device tuple `(kDLCPU=1, device_id=0)`.
+    fn __dlpack_device__(&self) -> (i32, i32) {
+        let _ = self;
+        (1, 0)
+    }
+
+    /// Return a DLPack capsule referencing the Rust buffer with zero copies.
+    #[pyo3(signature = (stream=None))]
+    fn __dlpack__<'py>(
+        &self,
+        py: Python<'py>,
+        stream: Option<&Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let _ = stream;
+        let mut guard = self.handle.borrow_mut();
+        if guard.is_none() {
+            let meta = Box::new(DlpackMeta {
+                shape: [i64::try_from(self.data.len()).unwrap_or(i64::MAX)],
+                strides: [1],
+            });
+            let shape_ptr = meta.shape.as_ptr().cast_mut();
+            let strides_ptr = meta.strides.as_ptr().cast_mut();
+            let managed = Box::new(DLManagedTensor {
+                dl_tensor: DLTensor {
+                    data: self.data.as_ptr().cast_mut().cast::<std::ffi::c_void>(),
+                    device: DlDevice {
+                        device_type: 1,
+                        device_id: 0,
+                    },
+                    ndim: 1,
+                    dtype: DlDataType {
+                        code: 2, // kDLFloat
+                        bits: 64,
+                        lanes: 1,
+                    },
+                    shape: shape_ptr,
+                    strides: strides_ptr,
+                    byte_offset: 0,
+                },
+                manager_ctx: std::ptr::null_mut(),
+                deleter: None,
+            });
+            *guard = Some(Box::new(DlpackHandle {
+                managed,
+                _meta: meta,
+            }));
+        }
+        let ptr: *mut std::ffi::c_void = guard.as_ref().map_or(std::ptr::null_mut(), |h| {
+            std::ptr::from_ref(h.managed.as_ref()).cast_mut().cast()
+        });
+        drop(guard);
+        // SAFETY: `ptr` remains valid while the PyFieldTensor is alive; the
+        // capsule is non-owning (deleter = None) and only exposes the address.
+        unsafe {
+            let capsule = pyo3::ffi::PyCapsule_New(ptr, c"dltensor".as_ptr(), None);
+            if capsule.is_null() {
+                return Err(PyRuntimeError::new_err("failed to allocate DLPack capsule"));
+            }
+            Ok(Bound::from_owned_ptr(py, capsule))
+        }
+    }
+}
+
+/// Python wrapper around the coupled block-adjoint differentiable model.
+#[pyclass(name = "DifferentiableReactor")]
+pub struct PyDifferentiableReactor {
+    inner: splinther_opt::CoupledBlockModel,
+}
+
+impl std::fmt::Debug for PyDifferentiableReactor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DifferentiableReactor")
+            .field("cells", &self.inner.cells)
+            .finish()
+    }
+}
+
+#[pymethods]
+impl PyDifferentiableReactor {
+    /// Construct a reduced coupled reactor of `cells` unit cells.
+    #[new]
+    #[pyo3(signature = (cells=20))]
+    fn new(cells: usize) -> PyResult<Self> {
+        let inner = splinther_opt::CoupledBlockModel::new(cells, 900.0, -80.0)
+            .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        Ok(Self { inner })
+    }
+
+    /// Load reactor metadata from a TOML file and build a default 20-cell
+    /// coupled adjoint verification model.
+    #[staticmethod]
+    fn from_toml(path: &str) -> PyResult<Self> {
+        let text =
+            std::fs::read_to_string(path).map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        let _config: ReactorDefinition = toml::from_str(&text)
+            .map_err(|e| PyRuntimeError::new_err(format!("TOML parse error: {e}")))?;
+        Self::new(20)
+    }
+
+    /// Evaluate scalar differentiable objective and exact coupled-adjoint
+    /// gradient with respect to `theta`.
+    fn value_and_grad(&self, theta: Vec<f64>) -> PyResult<(f64, Vec<f64>)> {
+        let u = self
+            .inner
+            .solve_forward(&theta)
+            .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        let (value, grad_u, grad_theta) = self.inner.objective_and_gradients(&u, &theta);
+        let grad = self
+            .inner
+            .total_gradient(&u, &theta, &grad_u, &grad_theta)
+            .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        Ok((value, grad))
+    }
+
+    /// Evaluate forward scalar objective only (releases the GIL).
+    fn forward_value(&self, py: Python<'_>, theta: Vec<f64>) -> PyResult<f64> {
+        py.detach(|| {
+            let u = self
+                .inner
+                .solve_forward(&theta)
+                .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+            let (value, _, _) = self.inner.objective_and_gradients(&u, &theta);
+            Ok(value)
+        })
+    }
+
+    /// Return the number of coupled cells.
+    fn cells(&self) -> usize {
+        self.inner.cells
+    }
+}
+
+/// Evaluate a POD-ROM surrogate reconstruction helper for Python clients.
+#[pyfunction]
+#[allow(clippy::needless_pass_by_value)]
+fn pod_reconstruct(
+    snapshots: Vec<Vec<f64>>,
+    modes: usize,
+    coefficients: Vec<f64>,
+) -> PyResult<Vec<f64>> {
+    let rom = splinther_opt::PodRom::fit(&snapshots, modes)
+        .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+    Ok(rom.reconstruct(&coefficients))
+}
+
 /// Register the Python extension module.
 #[pymodule]
-#[pyo3(name = "splinther_neutronics")]
+#[pyo3(name = "_native")]
 fn splinther_neutronics_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PySimulation>()?;
     m.add_class::<PySimulationResult>()?;
@@ -389,5 +628,8 @@ fn splinther_neutronics_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyComputeBackend>()?;
     m.add_class::<PyPlantSimulation>()?;
     m.add_class::<PyShieldingSimulation>()?;
+    m.add_class::<PyFieldTensor>()?;
+    m.add_class::<PyDifferentiableReactor>()?;
+    m.add_function(pyo3::wrap_pyfunction!(pod_reconstruct, m)?)?;
     Ok(())
 }

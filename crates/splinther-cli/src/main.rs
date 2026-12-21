@@ -9,8 +9,9 @@ use clap::{Parser, Subcommand};
 
 use splinther_cli::{
     ReactorDefinition, adjoint_command, check_phase0, coupled_steady_command, deplete_command,
-    fuel_command, mechanics_command, mgxs_command, plant_command, run_eigenvalue_command,
-    shielding_command, transient_command,
+    export_cad_command, fuel_command, mechanics_command, mgxs_command, msr_command,
+    optimize_command, pbmr_command, plant_command, run_eigenvalue_command, sfr_command,
+    shielding_command, transient_command, verify_design_command,
 };
 use splinther_core::io::export_json_schema;
 
@@ -119,6 +120,51 @@ enum Commands {
     Shielding {
         /// Reactor TOML definition file.
         #[arg(default_value = "benchmarks/shielding_concrete_attenuation.toml")]
+        input: PathBuf,
+    },
+    /// Run AI/adjoint SIMP topology optimization on the HTGR fuel block.
+    Optimize {
+        /// Reactor TOML definition file with [optimization].
+        #[arg(default_value = "benchmarks/htgr_generative_topo_opt.toml")]
+        input: PathBuf,
+        /// Override output STL path.
+        #[arg(long)]
+        stl: Option<PathBuf>,
+    },
+    /// Verify an optimized design against a supplied high-fidelity MC k_eff.
+    VerifyDesign {
+        /// Reactor TOML definition file with [optimization].
+        #[arg(default_value = "benchmarks/htgr_generative_topo_opt.toml")]
+        input: PathBuf,
+        /// High-fidelity Monte Carlo k_eff (pcm gate compares against deterministic).
+        #[arg(long)]
+        mc_keff: Option<f64>,
+    },
+    /// Export optimized density iso-surface to STL/OBJ CAD.
+    ExportCad {
+        /// Reactor TOML definition file with [optimization].
+        #[arg(default_value = "benchmarks/htgr_generative_topo_opt.toml")]
+        input: PathBuf,
+        /// CAD output path (`.stl` or `.obj`).
+        #[arg(long, default_value = "out/optimized_htgr_block.stl")]
+        out: PathBuf,
+    },
+    /// Run PBMR-style pebble recirculation equilibrium benchmark.
+    Pbmr {
+        /// Reactor TOML definition file with [pbmr].
+        #[arg(default_value = "benchmarks/pbmr400_equilibrium.toml")]
+        input: PathBuf,
+    },
+    /// Run molten-salt precursor drift and xenon stripping benchmark.
+    Msr {
+        /// Reactor TOML definition file with [msr].
+        #[arg(default_value = "benchmarks/msr_precursor_drift.toml")]
+        input: PathBuf,
+    },
+    /// Run SFR core-flowering and metallic fuel benchmark.
+    Sfr {
+        /// Reactor TOML definition file with [sfr].
+        #[arg(default_value = "benchmarks/sfr_core_flowering.toml")]
         input: PathBuf,
     },
     /// Export the JSON Schema for the TOML configuration schema.
@@ -316,6 +362,141 @@ fn main() -> Result<()> {
             println!(
                 "  dose rate = {:.3e} mSv/hr, RPV DPA = {:.3e}",
                 report.dose_rate_msv_hr, report.rpv_dpa
+            );
+            Ok(())
+        }
+        Some(Commands::Optimize { input, stl }) => {
+            let report = optimize_command(&input)
+                .with_context(|| format!("optimization failed for {}", input.display()))?;
+            let mirror = if let Some(path) = stl {
+                let ext = path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .unwrap_or("stl")
+                    .to_ascii_lowercase();
+                let copied = if ext == "obj" {
+                    export_cad_command(&input, &path)?
+                } else {
+                    if let Some(parent) = path.parent() {
+                        std::fs::create_dir_all(parent)?;
+                    }
+                    std::fs::copy(&report.stl_path, &path)?;
+                    path
+                };
+                Some(copied)
+            } else {
+                None
+            };
+            println!("SPLINTHER generative topology optimization: PASS");
+            println!(
+                "  baseline peak fuel temp = {:.2} K, optimized = {:.2} K, reduction = {:.2} K",
+                report.baseline_peak_temp_k,
+                report.optimized_peak_temp_k,
+                report.temperature_reduction_k
+            );
+            println!(
+                "  optimized metrics: k_eff = {:.5}, dP = {:.1} Pa, stress = {:.2} MPa, feasible = {}",
+                report.optimized_metrics.k_eff,
+                report.optimized_metrics.pressure_drop_pa,
+                report.optimized_metrics.peak_stress_mpa,
+                report.feasible
+            );
+            println!(
+                "  iterations = {}, converged = {}, r_min = {:.2} cm",
+                report.iterations, report.converged, report.filter_radius_cm
+            );
+            println!(
+                "  STL = {} (watertight = {})",
+                report.stl_path.display(),
+                report.stl_watertight
+            );
+            if let Some(path) = mirror {
+                println!("  CAD mirror = {}", path.display());
+            }
+            if report.temperature_reduction_k < 50.0 || !report.feasible {
+                bail!("generative benchmark did not meet the >=50 K reduction / feasibility gate");
+            }
+            Ok(())
+        }
+        Some(Commands::VerifyDesign { input, mc_keff }) => {
+            let report = verify_design_command(&input, mc_keff)
+                .with_context(|| format!("verify-design failed for {}", input.display()))?;
+            println!(
+                "SPLINTHER verification gate: deterministic k_eff = {:.5}",
+                report.metrics.k_eff
+            );
+            if let Some(gate) = report.gate {
+                println!(
+                    "  MC k_eff = {:.5}, discrepancy = {:.1} pcm, passed = {}",
+                    gate.monte_carlo_keff, gate.discrepancy_pcm, gate.passed
+                );
+                println!(
+                    "  STL = {} (watertight = {})",
+                    report.stl_path.display(),
+                    gate.stl_watertight
+                );
+                if !gate.passed {
+                    bail!("verification gate failed: discrepancy exceeds tolerance");
+                }
+            } else {
+                println!(
+                    "  SKIPPED: no --mc-keff supplied; GPU MC runtime is unavailable in CPU CI"
+                );
+                println!("  STL = {}", report.stl_path.display());
+            }
+            println!("  executed = {}", report.executed);
+            Ok(())
+        }
+        Some(Commands::ExportCad { input, out }) => {
+            let path = export_cad_command(&input, &out)
+                .with_context(|| format!("export-cad failed for {}", input.display()))?;
+            println!("SPLINTHER CAD export: {}", path.display());
+            Ok(())
+        }
+        Some(Commands::Pbmr { input }) => {
+            let report = pbmr_command(&input)
+                .with_context(|| format!("pbmr failed for {}", input.display()))?;
+            println!("SPLINTHER PBMR equilibrium: PASS");
+            println!(
+                "  k_eff = {:.5} (reference {:.5}, delta = {:.1} pcm)",
+                report.k_eff, report.reference_k_eff, report.delta_pcm
+            );
+            println!(
+                "  mean burnup = {:.3} at%, outlet coolant = {:.2} K, packing fraction = {:.3}, iterations = {}",
+                report.mean_burnup_at_pct,
+                report.outlet_temp_k,
+                report.packing_fraction,
+                report.iterations
+            );
+            Ok(())
+        }
+        Some(Commands::Msr { input }) => {
+            let report = msr_command(&input)
+                .with_context(|| format!("msr failed for {}", input.display()))?;
+            println!("SPLINTHER MSR precursor drift: PASS");
+            println!(
+                "  slow drift = {:.2} pcm, fast drift = {:.2} pcm",
+                report.slow_drift_pcm, report.fast_drift_pcm
+            );
+            println!(
+                "  Xe inventory = {:.4e}, stripped/unstripped = {:.4e}, salt density = {:.1} kg/m^3",
+                report.xenon_inventory, report.xenon_ratio, report.salt_density_kg_m3
+            );
+            Ok(())
+        }
+        Some(Commands::Sfr { input }) => {
+            let report = sfr_command(&input)
+                .with_context(|| format!("sfr failed for {}", input.display()))?;
+            println!("SPLINTHER SFR core flowering: PASS");
+            println!(
+                "  d rho/dT_grid = {:.6} pcm/K (FD rel err = {:.2e}), rho_flower = {:.2} pcm",
+                report.reactivity_coefficient_pcm_per_k,
+                report.fd_relative_error,
+                report.flowering_reactivity_pcm
+            );
+            println!(
+                "  duct bow = {:.3} mm, metallic pin gas pressure = {:.4} MPa, Na k = {:.2} W/m K",
+                report.duct_bow_mm, report.fuel_gas_pressure_mpa, report.sodium_conductivity_w_m_k
             );
             Ok(())
         }

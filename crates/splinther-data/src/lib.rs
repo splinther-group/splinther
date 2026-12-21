@@ -19,6 +19,7 @@ equation of state.
 - [`eos`]: helium coolant properties across HTGR operating ranges.
 "]
 
+pub mod advanced;
 pub mod chain;
 pub mod decay_heat;
 pub mod eos;
@@ -33,6 +34,10 @@ pub mod secondary;
 pub mod steam;
 pub mod triso_properties;
 
+pub use advanced::{
+    LiquidSodiumEos, MetallicFuelProperties, MoltenSaltEos, MoltenSaltKind, MoltenSaltProperties,
+    SodiumProperties,
+};
 pub use chain::{ChainNuclide, ChainReaction, DecayBranch, DepletionChain, FissionYield};
 pub use decay_heat::{Ans51DecayHeat, DecayHeatGroup};
 pub use eos::{HeliumEos, HeliumProperties};

@@ -67,7 +67,14 @@ jobs:
           cargo run -p splinther-cli -- transient benchmarks/mhtgr350_dlofc_transient.toml
           cargo run -p splinther-cli -- plant benchmarks/htgr_brayton_cycle.toml
           cargo run -p splinther-cli -- shielding benchmarks/shielding_concrete_attenuation.toml
+          cargo run -p splinther-cli -- optimize benchmarks/htgr_generative_topo_opt.toml
+          cargo run -p splinther-cli -- export-cad benchmarks/htgr_generative_topo_opt.toml --out out/optimized_htgr_block.stl
+          cargo run -p splinther-cli -- pbmr benchmarks/pbmr400_equilibrium.toml
+          cargo run -p splinther-cli -- msr benchmarks/msr_precursor_drift.toml
+          cargo run -p splinther-cli -- sfr benchmarks/sfr_core_flowering.toml
+          cargo run -p splinther-cli -- verify-design benchmarks/htgr_generative_topo_opt.toml
           cargo check --workspace --all-features
+          cargo check -p splinther-py --no-default-features
 
       - name: Python bindings wheel smoke test
         run: |

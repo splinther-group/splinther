@@ -28,6 +28,7 @@ splinther-fuel.workspace = true
 splinther-mechanics.workspace = true
 splinther-plant.workspace = true
 splinther-shielding.workspace = true
+splinther-opt.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 glam.workspace = true

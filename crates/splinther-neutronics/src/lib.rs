@@ -27,6 +27,7 @@ Standalone continuous-energy Monte Carlo neutronics engine for Phase 1:
 - [`setup`]: TOML simulation assembly and nested TRISO integration.
 "]
 
+pub mod advanced;
 pub mod depletion;
 pub mod deterministic;
 pub mod eigenvalue;
@@ -41,6 +42,10 @@ pub mod setup;
 pub mod tally;
 pub mod transport;
 
+pub use advanced::{
+    FlowingPrecursorModel, PebbleEquilibriumResult, PebbleRecirculationModel, PrecursorDriftResult,
+    axial_coolant_temperature_k,
+};
 pub use depletion::{DepletionSystem, cram16, integrate_step};
 pub use deterministic::{
     DeterministicAdjointResult, DeterministicEigenResult, DeterministicFlux, DeterministicSolver,

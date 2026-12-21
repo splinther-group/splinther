@@ -27,6 +27,10 @@ pub enum GeomError {
     #[error("unsupported geometry feature: {0}")]
     Unsupported(String),
 
+    /// File-system I/O failure during geometry export/import.
+    #[error("geometry I/O error: {0}")]
+    Io(String),
+
     /// A mesh element became inverted under deformation (`det J <= 0`).
     #[error("inverted element {0} after mesh deformation")]
     InvertedElement(usize),

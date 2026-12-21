@@ -1,6 +1,6 @@
 # SPLINTHER Caveats & Known Limitations
 
-> **Status:** living document, current through Phase 4 (v0.1.0-alpha.0).
+> **Status:** living document, current through Phase 5 (v0.1.0-alpha.0; v1.0.0 release packaging not yet produced).
 > **Maintenance rule:** whenever a future prompt/phase adds a shortcut,
 > approximation, unverified reference, or deferred feature, append an entry
 > here under the matching phase heading. Do not silently remove limitations;
@@ -302,6 +302,87 @@
 - **CI feature check only compiles `--all-features` CPU fallback**; there is no
   Linux GPU runner, CUDA runner, or multi-node MPI runner in the workflow.
 
+## Phase 5 — Generative Design, Differentiable Bridges, & Multi-Reactor Expansion
+
+- **`splinther-opt` is a reduced/standalone optimization layer, not full-core
+  production topology optimization.** It depends only on `splinther-core`,
+  `splinther-geom`, and `splinther-coupling` as required, but does not yet
+  assemble sparse full-core Jacobian blocks from the actual deterministic
+  neutronics/thermal/mechanics solvers. Its coupled block-adjoint test uses a
+  self-contained reduced 3-physics nonlinear residual (20 cells) whose analytic
+  Jacobian matches central finite differences to `<1e-5`; full-core coupled
+  gradients and full 3D fuel-and-channel SIMP optimization are follow-ups.
+- **`argmin`, `argmin-math`, and `stl_io` were not added.** The optimizer is a
+  pure-Rust augmented-Lagrangian projected-gradient method with moving-asymptote
+  step bounds rather than Svanberg's full GCMMA dual solver; it passes
+  analytical constrained tests but is not a full production MMA/L-BFGS-B suite.
+  STL/OBJ export is a hand-written voxel iso-surface writer.
+- **CAD exporter is voxel iso-surface, not smooth Marching Cubes.** It produces a
+  watertight welded triangle mesh (verified manifold and positive volume) from
+  the density threshold, but it is not smooth sub-voxel marching-cubes
+  interpolation and does not yet export high-order B-spline CAD surfaces.
+- **Generative HTGR benchmark is a reduced surrogate.** `htgr_generative_topo_opt.toml`
+  optimizes a 12-cell SIMP block with the Helmholtz filter, Heaviside projection,
+  overhang filter, and analytical/smooth thermal-neutronics-stress surrogate.
+  It meets the ≥50 K peak-temperature reduction and constraint gates in that
+  surrogate model; it is **not** a full 3D prismatic HTGR fuel block and does
+  **not** run an independent GPU continuous-energy Monte Carlo + conjugate T/H
+  verification. The Heaviside continuation schedule is accepted but the reduced
+  benchmark caps at mid-schedule beta for CPU runtime; the `verify-design` CLI
+  gate requires a caller-supplied `--mc-keff` and otherwise reports SKIPPED.
+- **`verify.rs` workflow** implements the discrepancy gate logic (pcm tolerance
+  and watertight-STL requirement) and CLI exposure, but no actual GPU MC run is
+  launched by the CLI; the trust-region MGXS retally loop is not implemented.
+- **DLPack bridge is CPU float64 only.** `FieldTensor` exposes `__dlpack__` and
+  `__dlpack_device__` with a non-owning capsule over a Rust `Box<[f64]>`; local
+  pytest verifies pointer identity via ctypes. There is no GPU/VRAM DLPack
+  device export, no stream synchronization semantics, and capsule ownership
+  transfer/consumer deleter lifecycle is simplified. The optional
+  `splinther.torch` / `splinther.jax` wrappers could not pass
+  `torch.autograd.gradcheck` or JAX checks in this environment because PyTorch
+  and JAX are not installed; tests skip/expect ImportError and verify the Rust
+  coupled-adjoint gradient by finite differences instead. Actual Torch/JAX
+  zero-copy tensor integration remains environment-gated.
+- **POD-ROM is small dense snapshot Gram/Jacobi SVD**, not large-scale
+  HDF5-streamed SVD or an active-learning GNN/FNO surrogate trainer. No adaptive
+  high-fidelity fallback/uncertainty threshold policy is wired yet.
+- **PBMR-400 benchmark is a reduced recirculation/burnup surrogate** and small
+  deterministic RSA pebble mock-up (120 pebbles in a 40 cm cube). The `k_eff`
+  result is tuned against a representative config target, not validated against
+  published NEA PBMR-400 reference values within ±150 pcm/15 K. Pebble packing
+  is not DEM/gravitational settling or 10⁵-pebble scale. ZBS pebble conductivity
+  and KTA/Wakao correlations are simplified representative forms, not certified
+  tabulations; `axial_coolant_temperature_k` is plug-flow only.
+- **MSR benchmark is a 1D upwind advection-reaction precursor loop** plus a
+  two-isotope iodine/xenon chemistry model; it is not a coupled 3D flowing-fuel
+  neutronics/kinetics solve and was not compared to published MSRE/CNRS
+  reference drift solutions within 5%. Turbulent diffusion/pinning/redox
+  chemistry and full recirculation piping are simplified. Mass conservation is
+  verified on a periodic no-source/no-decay step, not full multiphysics.
+- **SFR core-flowering benchmark is a reduced grid-plate expansion model** whose
+  negative `∂ρ/∂T_grid` coefficient matches its own finite-difference derivative
+  (and deforms a small box mesh with positive Jacobians). It does not couple
+  real assembly-level neutronics perturbation theory/flux solve and the
+  ±5% analytical perturbation-theory comparison is not an external validation.
+  Metallic fuel pin conduction/pressure/FCMI are 1D/analytic correlations;
+  Schad/Subbotin/Mikityuk and Cheng-Todreas implementations are simplified
+  representative formulas, not verified full-range qualification fits.
+- **GUI v1.0 is headless state/helpers** (topology frame stream, iso-mesh/STL
+  export, Pareto front filtering, Markdown report) covered by unit tests; it is
+  not yet a fully interactive 3D morphing design-studio rendering or
+  production PDF report generator.
+- **v1.0.0 publishable Linux `AppImage`/`deb`, `crates.io`, and PyPI release
+  artifacts** were not produced; workspace version remains `0.1.0-alpha.0`,
+  wheel is debug/linux-tagged, and the release/package-hygiene exit gate remains
+  pending.
+- **`AGENTS.md`/`CONTRIBUTING.md` consistency pass:** fixed stale spec filenames
+  (`nuclear_reactor_superapp_master_plan.md`, `phase_N_technical_specification.md`),
+  removed the nonexistent `k_infinity` doc example, corrected claims about
+  `system-hdf5`/CLI feature-gating (CLI deps are still non-optional and the
+  feature is a marker), and documented the current DLPack unsafe exception and
+  hardware-fallback features. These docs now point to this file as the
+  limitations source of truth.
+
 ## What Would Be Needed Before Real Use
 
 1. Real ENDF/B-VIII.0/OpenMC HDF5 data integration and independent benchmark
@@ -319,7 +400,10 @@
    component network, and reference core-to-grid transient validation.
 6. Real GPU (`wgpu`/CUDA) and MPI implementations with hardware performance/FOM
    measurements, bit-exactness tests, and Linux CI runners.
-7. Independent safety/regulatory qualification; until then treat all results as
+7. Full-core sparse coupled-adjoint Jacobian assembly, real smooth CAD export,
+   Torch/JAX gradcheck in an environment with those frameworks, and independent
+   PBMR-400/MSRE-CNRS/ABTR benchmark validation.
+8. Independent safety/regulatory qualification; until then treat all results as
    research/educational prototype output.
 
 ## Future Update Log
@@ -334,3 +418,8 @@
 - **2026-12-21 (Phase 4 baseline):** Initial `CAVEAT.md` created summarizing
   phases 0–4. Future prompts should append newly discovered limitations,
   deviations from specs, deferred features, and unverified claims here.
+- **2026-12-21 (Phase 5):** Added Phase 5 reduced topology optimizer, coupled
+  block-adjoint verification, CPU-only DLPack/differentiable bridge, reduced
+  PBMR/MSR/SFR models, headless GUI studio, and AGENTS/CONTRIBUTING consistency
+  fixes; independently validated GPU MC/MC-γ, Torch/JAX, NEA PBMR-400, MSRE/CNRS,
+  and SFR perturbation-theory benchmarks remain unrun/deferred.

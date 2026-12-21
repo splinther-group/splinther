@@ -1,0 +1,31 @@
+# ABTR/EBR-II-style SFR radial core-flowering and metallic fuel benchmark.
+[simulation]
+name = "sfr_core_flowering"
+mode = "sfr_core_flowering"
+nuclear_data_dir = "/opt/nuclear_data/endfb-viii.0-hdf5"
+seed = 42
+backend = "auto"
+
+[neutronics]
+thermal_power_watts = 1.0e9
+
+[sfr]
+grid_temp_k = 700.0
+reference_temp_k = 400.0
+thermal_expansion_per_k = 17.0e-6
+fuel_burnup_at_pct = 8.0
+
+[materials.graphite_matrix]
+density_g_cm3 = 7.8
+temperature_k = 700.0
+nuclides = [{ name = "U238", fraction = 1.0, kind = "ao" }]
+
+[geometry]
+representation = "csg"
+pitch_cm = 160.0
+height_cm = 100.0
+surfaces = []
+regions = []
+
+[output]
+hdf5_path = "out/sfr_core_flowering.h5"

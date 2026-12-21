@@ -19,5 +19,7 @@ classifiers = [
 
 [tool.maturin]
 features = ["python"]
-module-name = "splinther_neutronics"
+python-source = "python"
+python-packages = ["splinther"]
+module-name = "splinther_neutronics._native"
 strip = true

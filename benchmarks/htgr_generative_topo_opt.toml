@@ -1,0 +1,58 @@
+# Phase 5 Czinger-style generative topology optimization benchmark for a
+# prismatic HTGR fuel-and-coolant block.
+[simulation]
+name = "htgr_czinger_block_topo_opt"
+mode = "topology_optimization"
+nuclear_data_dir = "/opt/nuclear_data/endfb-viii.0-hdf5"
+seed = 42
+backend = "auto"
+
+[neutronics]
+thermal_power_watts = 3.5e8
+
+[optimization]
+algorithm = "mma"
+max_iterations = 150
+parameterization = "simp_density"
+filter_radius_cm = 20.0
+heaviside_beta_schedule = [1.0, 2.0, 4.0, 8.0, 16.0]
+enforce_overhang_deg = 45.0
+
+[optimization.objective]
+type = "minimize_pnorm_fuel_temp"
+p_norm = 12.0
+
+[[optimization.constraints]]
+type = "keff_min"
+value = 1.05
+
+[[optimization.constraints]]
+type = "pressure_drop_max_pa"
+value = 45000.0
+
+[[optimization.constraints]]
+type = "pnorm_graphite_stress_max_mpa"
+value = 18.0
+p_norm = 8.0
+
+[optimization.verification]
+run_final_mc_check = true
+mc_particles_per_batch = 50000
+mc_active_batches = 100
+max_keff_discrepancy_pcm = 300.0
+export_stl_path = "out/optimized_htgr_block.stl"
+
+[materials.graphite_matrix]
+density_g_cm3 = 1.74
+temperature_k = 900.0
+nuclides = [{ name = "C12", fraction = 1.0, kind = "ao" }]
+
+[geometry]
+representation = "csg"
+pitch_cm = 360.0
+height_cm = 793.0
+surfaces = []
+regions = []
+
+[output]
+hdf5_path = "out/htgr_generative_topo_opt.h5"

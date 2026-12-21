@@ -1,0 +1,37 @@
+# PBMR-400 pebble-bed recirculation equilibrium benchmark (reduced model).
+[simulation]
+name = "pbmr400_equilibrium"
+mode = "pebble_bed_equilibrium"
+nuclear_data_dir = "/opt/nuclear_data/endfb-viii.0-hdf5"
+seed = 42
+backend = "auto"
+
+[neutronics]
+thermal_power_watts = 4.0e8
+
+[thermo]
+inlet_temp_k = 523.15
+inlet_pressure_mpa = 9.0
+total_mass_flow_kg_s = 194.0
+
+[pbmr]
+pebble_radius_cm = 3.0
+axial_zones = 10
+passes_before_discharge = 6
+burnup_per_pass_at_pct = 0.9
+reference_k_eff = 1.02
+
+[materials.graphite_matrix]
+density_g_cm3 = 1.74
+temperature_k = 900.0
+nuclides = [{ name = "C12", fraction = 1.0, kind = "ao" }]
+
+[geometry]
+representation = "csg"
+pitch_cm = 360.0
+height_cm = 1100.0
+surfaces = []
+regions = []
+
+[output]
+hdf5_path = "out/pbmr400_equilibrium.h5"

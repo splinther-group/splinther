@@ -1,0 +1,33 @@
+# MSRE/CNRS-style molten-salt flowing precursor drift and xenon-stripping benchmark.
+[simulation]
+name = "msr_precursor_drift"
+mode = "msr_precursor_drift"
+nuclear_data_dir = "/opt/nuclear_data/endfb-viii.0-hdf5"
+seed = 42
+backend = "auto"
+
+[neutronics]
+thermal_power_watts = 4.0e8
+
+[msr]
+salt = "flibe"
+length_m = 4.0
+velocity_m_s = 2.0
+diffusion_m2_s = 0.05
+stripping_rate_per_s = 0.01
+temperature_k = 900.0
+
+[materials.graphite_matrix]
+density_g_cm3 = 1.74
+temperature_k = 900.0
+nuclides = [{ name = "C12", fraction = 1.0, kind = "ao" }]
+
+[geometry]
+representation = "csg"
+pitch_cm = 200.0
+height_cm = 400.0
+surfaces = []
+regions = []
+
+[output]
+hdf5_path = "out/msr_precursor_drift.h5"

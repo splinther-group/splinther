@@ -19,8 +19,10 @@
 //! - Graphite irradiation laws and mesh deformation live in
 //!   `splinther_data::GraphiteIrradiation` and `splinther_geom::deform`.
 
+pub mod advanced;
 pub mod error;
 pub mod fem_elastic;
 
+pub use advanced::{CoreFloweringModel, HexDuctBowing, radial_bow_vector};
 pub use error::{MechanicsError, Result};
 pub use fem_elastic::{ElasticBoundary, ElasticMaterial, ElasticSolution, ElasticSystem};
