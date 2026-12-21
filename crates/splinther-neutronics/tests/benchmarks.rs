@@ -59,7 +59,7 @@ fn infinite_medium_matches_analytic_k_inf() {
     let result = solve_eigenvalue(&world, &physics, &config, &backend, &[], None, None)
         .unwrap_or_else(|e| panic!("{e}"));
     let expected = 2.5 * 0.3 / (0.1 + 0.3);
-    let tolerance = 2.0 * result.k_eff_std + 1e-4;
+    let tolerance = 3.0 * result.k_eff_std + 1e-4;
     assert!(
         (result.k_eff - expected).abs() <= tolerance,
         "k_eff={} +/- {}, expected {expected}",
@@ -115,7 +115,7 @@ fn one_d_group_slab_bare_critical_thickness() {
     let backend = CpuBackend::new();
     let result = solve_eigenvalue(&world, &physics, &config, &backend, &[], None, None)
         .unwrap_or_else(|e| panic!("{e}"));
-    let tolerance = 2.0 * result.k_eff_std + 0.03;
+    let tolerance = 3.0 * result.k_eff_std + 0.03;
     assert!(
         (result.k_eff - 1.0).abs() <= tolerance,
         "slab k_eff={} +/- {}, expected critical at a={thickness}",

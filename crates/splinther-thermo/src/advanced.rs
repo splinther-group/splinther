@@ -11,6 +11,16 @@
 //!
 //! The ZBS and Cheng-Todreas implementations are simplified representative
 //! forms for design/scoping use, not full tabulated qualification fits.
+//!
+//! # References
+//! * D. Zehner, E. Bauer, J. Schlünder, *VDI-Wärmeatlas* (1984) / KTA 3102.3
+//!   pebble-bed conductivity correlations (simplified engineering form).
+//! * K. Kugeler, R. Schulten, *Hochtemperaturreaktor-Technik* (Springer, 2007),
+//!   KTA/Ergun pebble-bed pressure drop.
+//! * N. Wakao, S. Kagei, *Heat and Mass Transfer in Packed Beds* (1982).
+//! * J. Schad, modified liquid-metal Nu correlation; V. I. Subbotin et al.
+//!   (1962); K. Mikityuk, *Nucl. Eng. Des.* 239 (2009) 680–686.
+//! * S. K. Cheng and N. E. Todreas, *Nucl. Eng. Des.* 92 (1986) 227–241.
 
 use serde::{Deserialize, Serialize};
 use splinther_core::CoreError;
@@ -29,7 +39,16 @@ pub enum LiquidMetalCorrelation {
     Mikityuk,
 }
 
-/// ZBS-style effective thermal conductivity of a pebble bed.
+/// ZBS-style effective thermal conductivity of a pebble bed in W/(m K).
+///
+/// The engineering form blends solid contact conduction, gas-filled pore
+/// conduction, and inter-pebble radiation:
+/// $k_{\mathrm{eff}} = k_s(1-\varepsilon)^{3/2} + k_g\varepsilon + 0.15\,k_s(1-\varepsilon)f_c + 1.4\,\sigma T^3 d_p(1-\varepsilon)^{1/2}$
+/// (terms ordered solid, gas, contact, radiation with representative
+/// packing/contact coefficients).
+///
+/// Units: `solid_w_m_k`, `gas_w_m_k` in W/(m K), `temperature_k` in K,
+/// `pebble_diameter_m` in m, `porosity` dimensionless (`0.2..0.9`).
 ///
 /// # Errors
 ///
@@ -62,7 +81,10 @@ pub fn zbs_effective_conductivity_w_m_k(
     Ok((k_solid_path + k_gas_path + k_contact + k_rad).max(gas_w_m_k))
 }
 
-/// KTA/Ergun pebble-bed pressure gradient in Pa/m.
+/// KTA/Ergun pebble-bed pressure gradient in Pa/m:
+/// $-\frac{dP}{dz} = \frac{150\mu(1-\varepsilon)^2}{\varepsilon^3 d_p^2} u + \frac{1.75\rho(1-\varepsilon)}{\varepsilon^3 d_p} u^2$.
+/// Units: `superficial_velocity_m_s` in m/s, `pebble_diameter_m` in m,
+/// `density_kg_m3` in kg/m³, `viscosity_pa_s` in Pa s.
 ///
 /// # Errors
 ///
@@ -93,7 +115,9 @@ pub fn kta_pebble_pressure_gradient_pa_m(
     Ok(viscous + inertial)
 }
 
-/// Wakao pebble-bed Nusselt correlation.
+/// Wakao pebble-bed Nusselt correlation
+/// $Nu = 2 + 1.1\,Re^{0.6}Pr^{1/3}$.
+/// Units: dimensionless `reynolds` and `prandtl`.
 #[must_use]
 pub fn wakao_nusselt(reynolds: f64, prandtl: f64) -> f64 {
     if reynolds <= 0.0 || prandtl <= 0.0 {
@@ -102,7 +126,8 @@ pub fn wakao_nusselt(reynolds: f64, prandtl: f64) -> f64 {
     2.0 + 1.1 * reynolds.powf(0.6) * prandtl.powf(1.0 / 3.0)
 }
 
-/// Liquid-metal Nusselt correlation evaluated at Péclet number `pe`.
+/// Liquid-metal Nusselt correlation evaluated at dimensionless Péclet number
+/// `pe` (`Schad`, `Subbotin`, `Mikityuk` engineering forms).
 #[must_use]
 pub fn liquid_metal_nusselt(correlation: LiquidMetalCorrelation, pe: f64) -> f64 {
     let pe = pe.max(1e-6);
@@ -115,10 +140,12 @@ pub fn liquid_metal_nusselt(correlation: LiquidMetalCorrelation, pe: f64) -> f64
     }
 }
 
-/// Cheng-Todreas wire-wrapped hexagonal subchannel friction factor (Darcy).
-///
-/// Uses a blended laminar/turbulent formula parameterized by pitch-to-diameter
+/// Cheng-Todreas wire-wrapped hexagonal subchannel friction factor (Darcy):
+/// $$f = (1-\chi)\frac{64G_p}{Re} + \chi\frac{0.3164G_p}{Re^{0.25}},
+/// \quad \chi = [1+\exp(-0.0015(Re-2000))]^{-1},$$
+/// with geometry factor $G_p$ from dimensionless pitch-to-diameter
 /// `pitch_to_diameter` and wire-wrap lead-to-diameter `lead_to_diameter`.
+/// Simplified representative form of the Cheng-Todreas correlation.
 #[must_use]
 pub fn cheng_todreas_friction(reynolds: f64, pitch_to_diameter: f64, lead_to_diameter: f64) -> f64 {
     let re = reynolds.max(1e-6);

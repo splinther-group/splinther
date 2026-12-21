@@ -13,19 +13,29 @@ name = "splinther_py"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-splinther-core.workspace = true
-splinther-neutronics.workspace = true
-splinther-coupling.workspace = true
-splinther-plant.workspace = true
-splinther-shielding.workspace = true
-splinther-opt.workspace = true
-toml.workspace = true
+splinther-core = { workspace = true, optional = true }
+splinther-neutronics = { workspace = true, optional = true }
+splinther-coupling = { workspace = true, optional = true }
+splinther-plant = { workspace = true, optional = true }
+splinther-shielding = { workspace = true, optional = true }
+splinther-opt = { workspace = true, optional = true }
+toml = { workspace = true, optional = true }
 pyo3 = { workspace = true, optional = true }
 numpy = { workspace = true, optional = true }
 
 [features]
 default = ["python"]
-python = ["dep:pyo3", "dep:numpy"]
+python = [
+    "dep:pyo3",
+    "dep:numpy",
+    "dep:toml",
+    "dep:splinther-neutronics",
+    "dep:splinther-coupling",
+    "dep:splinther-plant",
+    "dep:splinther-shielding",
+    "dep:splinther-opt",
+    "dep:splinther-core",
+]
 
 [lints]
 workspace = true

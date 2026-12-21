@@ -7,6 +7,14 @@
 //! is projected with
 //! $$\bar{\theta} = \frac{\tanh(\beta\eta) + \tanh(\beta(\tilde{\theta}-\eta))}
 //! {\tanh(\beta\eta) + \tanh(\beta(1-\eta))}.$$
+//!
+//! # References
+//! * O. Sigmund and J. Petersson, *Struct. Multidiscip. Optim.* 16 (1998)
+//!   141–150 (density filter).
+//! * F. Wang, B. S. Lazarov, O. Sigmund, *Struct. Multidiscip. Optim.* 43
+//!   (2011) 767–784 (Heaviside projection and continuation).
+//! * M. P. Bendsøe and O. Sigmund, *Topology Optimization: Theory, Methods,
+//!   and Applications* (Springer, 2004).
 
 use crate::error::{OptError, Result};
 

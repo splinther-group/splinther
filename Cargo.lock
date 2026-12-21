@@ -2859,7 +2859,6 @@ dependencies = [
  "glam",
  "serde",
  "splinther-core",
- "splinther-data",
  "splinther-geom",
  "thiserror 2.0.21",
 ]

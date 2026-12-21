@@ -3,6 +3,16 @@
 //!
 //! Correlations are representative engineering fits in SI units for
 //! MSR/PBMR/SFR scoping studies; they are not certified NIST/IAEA tabulations.
+//!
+//! # References
+//! * C. J. Barton et al., *J. Nucl. Mater.* 51 (1974) 45–54 (FLiBe/FLiNaK
+//!   thermophysical property fits, simplified).
+//! * D. F. Williams et al., *Molten Salt Chemistry and Technology* / ORNL
+//!   MSR Program data compilations (representative NaCl-UCl3 correlations).
+//! * J. K. Fink and L. Leibowitz, *ANL/RE-95/2* (1995), liquid sodium
+//!   thermophysical properties (simplified liquid-metal correlations).
+//! * G. L. Hofman et al., *Metallurgical Transactions A* 21 (1990) 517–528,
+//!   metallic U-Pu-Zr fuel swelling and conductivity context.
 
 use serde::{Deserialize, Serialize};
 
@@ -20,7 +30,9 @@ pub enum MoltenSaltKind {
     NaclUcl3,
 }
 
-/// Molten-salt thermophysical properties.
+/// Molten-salt thermophysical properties in SI units: density (kg/m³),
+/// dynamic viscosity (Pa s), thermal conductivity (W/(m K)), isobaric heat
+/// capacity (J/(kg K)), and dimensionless Prandtl number $Pr=\mu c_p/k$.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct MoltenSaltProperties {
     /// Density in kg/m^3.
@@ -83,7 +95,9 @@ impl MoltenSaltEos {
     }
 }
 
-/// Liquid sodium properties.
+/// Liquid-sodium properties in SI units: density (kg/m³), dynamic viscosity
+/// (Pa s), thermal conductivity (W/(m K)), isobaric heat capacity (J/(kg K)),
+/// and dimensionless Prandtl number $Pr=\mu c_p/k$.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct SodiumProperties {
     /// Density in kg/m^3.
@@ -134,14 +148,18 @@ impl LiquidSodiumEos {
 pub struct MetallicFuelProperties;
 
 impl MetallicFuelProperties {
-    /// Fuel thermal conductivity in W/(m K) at temperature `t_k`.
+    /// Fuel thermal conductivity in W/(m K) at temperature `t_k` (K), using
+    /// the representative linear metallic-alloy correlation
+    /// $k(T)=12+0.014(T-400)$ clipped to `[8, 45]` W/(m K).
     #[must_use]
     pub fn thermal_conductivity_w_m_k(t_k: f64) -> f64 {
         (12.0 + 0.014 * (t_k - 400.0)).clamp(8.0, 45.0)
     }
 
-    /// Volumetric swelling in percent as a function of burnup `burnup_at_pct`
-    /// and temperature `t_k`.
+    /// Volumetric swelling in percent as a function of burnup in atom percent
+    /// `burnup_at_pct` (at%) and temperature `t_k` (K):
+    /// $\Delta V/V[\%] \approx 0.65\,B_{\rm at\%}\,f_T(T)$ (illumination
+    /// swelling engineering fit, clipped non-negative).
     #[must_use]
     pub fn swelling_percent(burnup_at_pct: f64, t_k: f64) -> f64 {
         let thermal_factor = 1.0 + 0.0008 * (t_k - 700.0).max(-300.0);
@@ -154,7 +172,9 @@ impl MetallicFuelProperties {
         923.15
     }
 
-    /// Fission-gas release fraction correlation vs burnup percentage.
+    /// Fission-gas release fraction correlation (dimensionless) vs burnup
+    /// percentage `burnup_at_pct` (at%) and fuel temperature `t_k` (K), using
+    /// a bounded linear/thermal release engineering fit.
     #[must_use]
     pub fn fission_gas_release_fraction(burnup_at_pct: f64, t_k: f64) -> f64 {
         let base = 0.02 * burnup_at_pct.max(0.0);

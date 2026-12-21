@@ -119,6 +119,8 @@ pub struct DesignLimits {
     pub stress_max_mpa: f64,
     /// Exponent used for thermal p-norm aggregation.
     pub thermal_p_norm: f64,
+    /// Exponent used for graphite stress p-norm aggregation.
+    pub stress_p_norm: f64,
 }
 
 impl Default for DesignLimits {
@@ -129,6 +131,7 @@ impl Default for DesignLimits {
             pressure_drop_max_pa: 45_000.0,
             stress_max_mpa: 18.0,
             thermal_p_norm: 12.0,
+            stress_p_norm: 8.0,
         }
     }
 }

@@ -624,31 +624,67 @@ mod tests {
     }
 
     #[test]
-    fn manufactured_linear_heat_conduction_matches_prescribed_flux() {
-        // 1D slab with constant k and uniform source, Dirichlet T(0)=300, T(L)=400.
-        let length = 0.1; // m
-        let k = 20.0;
-        let t0 = 300.0;
-        let t1 = 400.0;
-        let q = 1.5e6; // W/m^3
-        let mesh = structured_hex_mesh([0.0, 0.0, 0.0], [length * 100.0, 0.01, 0.01], [20, 1, 1])
-            .unwrap_or_else(|e| panic!("{e}"));
+    fn constant_conductivity_box_matches_analytical_sine_series() {
+        // Constant-k 3D box with uniform volumetric source q and Dirichlet
+        // boundary T = t_boundary on all six faces. The exact solution is the
+        // odd sine series of the Poisson problem on [0,Lx]x[0,Ly]x[0,Lz].
+        let lx = 0.1_f64;
+        let ly = 1.0_f64;
+        let lz = 1.0_f64;
+        let k = 20.0_f64;
+        let t_boundary = 300.0_f64;
+        let q = 1.5e6_f64;
+        let mesh = structured_hex_mesh(
+            [0.0, 0.0, 0.0],
+            [lx * 100.0, ly * 100.0, lz * 100.0],
+            [40, 1, 1],
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
         let solver = SolidThermalSolver::new(
             mesh,
             ConductivityModel::Constant(k),
-            ThermalBoundary::Dirichlet(t0),
+            ThermalBoundary::Dirichlet(t_boundary),
         )
         .unwrap_or_else(|e| panic!("{e}"));
         let source = vec![q; solver.topology().num_cells()];
         let solution = solver
             .solve(&source, None, &ThermalSolveOptions::default())
             .unwrap_or_else(|e| panic!("{e}"));
-        assert!(solution.total_source_w > 0.0);
         assert_eq!(solution.picard_iterations, 1);
-        // Check interior profile against analytic with boundary t0 only (other
-        // end adiabatic by uniform Dirichlet? Use energy balance residual).
         assert!(solver.residual_norm(&solution, &source) < 1e-6);
-        let _ = (t1, q);
+        let pi = std::f64::consts::PI;
+        let exact = |x: f64, y: f64, z: f64| -> f64 {
+            let mut theta = 0.0;
+            for m in (1_i32..200).step_by(2) {
+                let mf = f64::from(m);
+                for n in (1_i32..64).step_by(2) {
+                    let nf = f64::from(n);
+                    for p in (1_i32..64).step_by(2) {
+                        let pf = f64::from(p);
+                        let eigen = (mf / lx).powi(2) + (nf / ly).powi(2) + (pf / lz).powi(2);
+                        theta += (mf * pi * x / lx).sin()
+                            * (nf * pi * y / ly).sin()
+                            * (pf * pi * z / lz).sin()
+                            * 64.0
+                            / (pi.powi(5) * mf * nf * pf * eigen);
+                    }
+                }
+            }
+            t_boundary + q / k * theta
+        };
+        let topo = solver.topology();
+        let mut max_err = 0.0_f64;
+        let mut max_temp = 0.0_f64;
+        for (i, centroid) in topo.cell_centroids.iter().enumerate() {
+            let exact_t = exact(centroid.x * 0.01, centroid.y * 0.01, centroid.z * 0.01);
+            let err = (solution.temperatures_k[i] - exact_t).abs();
+            max_err = max_err.max(err);
+            max_temp = max_temp.max(exact_t - t_boundary);
+        }
+        assert!(
+            max_temp > 0.2 && max_err / max_temp < 1.0e-2,
+            "max_err {max_err} max_temp {max_temp}"
+        );
     }
 
     #[test]

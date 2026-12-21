@@ -80,7 +80,10 @@ def test_simulation_from_toml_and_result_shapes():
     assert isinstance(power, np.ndarray)
     assert isinstance(flux, np.ndarray)
     assert power.flags.owndata is False  # zero-copy view over Rust buffer
+    assert power.flags.writeable is False  # immutable Rust buffer protected
     assert power.base is result
+    with pytest.raises(ValueError):
+        power[0] = -1.0
     assert power.shape == flux.shape
     entropy = result.shannon_entropy
     assert isinstance(entropy, np.ndarray)
@@ -123,7 +126,9 @@ def test_transient_history_zero_copy_series():
     failure = history.scalar_series("max_triso_failure_fraction")
     assert isinstance(times, np.ndarray) and isinstance(peak_t, np.ndarray)
     assert times.flags.owndata is False
+    assert times.flags.writeable is False
     assert peak_t.flags.owndata is False
+    assert peak_t.flags.writeable is False
     assert times.shape == peak_t.shape == failure.shape
     assert times[-1] >= 259200.0 - 1.0
     assert float(peak_t.max()) < 1873.0
@@ -185,6 +190,9 @@ def test_phase5_dlpack_zero_copy_pointer_identity():
     get_pointer.restype = ctypes.c_void_p
     get_pointer.argtypes = [ctypes.py_object, ctypes.c_char_p]
     ptr = get_pointer(capsule, b"dltensor")
+    capsule2 = tensor.__dlpack__()
+    ptr2 = get_pointer(capsule2, b"dltensor")
+    assert ptr != ptr2  # each capsule owns an independent managed tensor
     managed = DLManagedTensor.from_address(ptr)
     assert managed.dl_tensor.data == tensor.data_ptr()
     assert managed.dl_tensor.ndim == 1
@@ -192,18 +200,45 @@ def test_phase5_dlpack_zero_copy_pointer_identity():
     assert managed.dl_tensor.dtype.bits == 64
     assert managed.dl_tensor.device.device_type == 1  # kDLCPU
     assert managed.dl_tensor.shape[0] == 4
+    assert managed.manager_ctx is not None
+    assert managed.deleter is not None
+    del capsule, capsule2
     view = tensor.to_numpy()
     assert isinstance(view, np.ndarray)
     assert view[2] == 3.5
+    assert view.ctypes.data == tensor.data_ptr()
+    assert view.flags.owndata is False
+    assert view.flags.writeable is False
+    assert view.base is tensor
+    with pytest.raises(ValueError):
+        view[0] = 42.0
+
+    # Consume via DLPack and drop the Python owner: the owned managed tensor
+    # must retain the backing buffer until the consumer releases it.
+    import gc
+
+    expected = np.array([1.0, 2.0, 3.5, 4.0])
+    ptr_before = tensor.data_ptr()
+    arr = np.from_dlpack(tensor)
+    assert arr.ctypes.data == ptr_before
+    del view
+    del tensor
+    gc.collect()
+    churn = [bytearray(4096) for _ in range(256)]
+    assert churn
+    assert np.array_equal(arr, expected)
+    del arr
+    gc.collect()
 
 
 def test_phase5_coupled_adjoint_differentiable_reactor_and_pod():
-    reactor = an.DifferentiableReactor(6)
-    theta = [0.3, 0.5, 0.7, 0.4, 0.6, 0.45]
+    reactor = an.DifferentiableReactor(20)
+    theta = [0.3 + 0.01 * ((i * 7) % 19) for i in range(20)]
     value, grad = reactor.value_and_grad(theta)
     assert np.isfinite(value)
     assert len(grad) == len(theta)
-    # Central finite-difference comparison against the Python-exposed adjoint.
+    # Central finite-difference comparison against the Python-exposed adjoint
+    # across 20 design variables at the coupled VDD tolerance.
     eps = 1e-6
     for i in range(len(theta)):
         plus = list(theta)
@@ -211,7 +246,8 @@ def test_phase5_coupled_adjoint_differentiable_reactor_and_pod():
         plus[i] += eps
         minus[i] -= eps
         fd = (reactor.forward_value(plus) - reactor.forward_value(minus)) / (2.0 * eps)
-        assert abs(fd - grad[i]) / max(abs(fd), 1e-10) < 1e-4
+        rel = abs(fd - grad[i]) / max(abs(fd), 1e-10)
+        assert rel < 1e-5, f"variable {i}: fd={fd} grad={grad[i]} rel={rel}"
     # POD ROM surrogate reconstruction helper.
     snapshots = [
         [500.0 + 0.1 * k * np.sin(0.3 * i) + 0.2 * k * k for i in range(8)]
@@ -242,12 +278,13 @@ def test_phase5_python_package_layout_and_optional_ml_bridges():
 
         root = Path(__file__).resolve().parents[3]
         engine = DifferentiableReactor(str(root / "benchmarks" / "htgr_generative_topo_opt.toml"))
+        values = [0.3, 0.5, 0.7, 0.4, 0.6, 0.45]
         theta = torch.tensor(
-            [0.3, 0.5, 0.7, 0.4, 0.6, 0.45] * 4,
+            [values[i % len(values)] + 0.01 * i for i in range(engine.cells)],
             dtype=torch.float64,
             requires_grad=True,
         )
-        assert torch.autograd.gradcheck(lambda t: engine(t), (theta,), eps=1e-6, atol=1e-3)
+        assert torch.autograd.gradcheck(lambda t: engine(t), (theta,), eps=1e-6)
     try:
         import jax  # noqa: F401
         jax_available = True

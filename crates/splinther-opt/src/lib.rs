@@ -46,4 +46,7 @@ pub use error::{OptError, Result};
 pub use optimizers::{MmaOptimizer, MmaOptions, MmaResult};
 pub use param::{HeavisideProjection, HelmholtzFilter, SimpParameterization};
 pub use rom::PodRom;
+/// Re-export of `splinther-coupling` for in-memory field/coupling orchestration
+/// of optimizer states without intermediate disk I/O.
+pub use splinther_coupling;
 pub use verify::{VerificationGate, VerificationReport};

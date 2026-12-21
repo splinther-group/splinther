@@ -34,11 +34,16 @@ JAX, GPU/MPI runtime, or published NEA/MSRE/CNRS reference datasets installed.
    advection/diffusion + iodine/xenon sparging; PBMR recirculation equilibrium;
    hex-duct bowing, metallic fuel pin, and core-flowering grid expansion with
    finite-difference consistency and positive-Jacobian mesh checks.
-4. **Python bridge:** Rust `FieldTensor` exposing CPU DLPack pointer-identity
-   capsules and `DifferentiableReactor` exposing exact adjoint `value_and_grad`;
-   packaged `splinther.torch` (`torch.autograd.Function`) and `splinther.jax`
-   (`jax.custom_vjp`) adapters gated on optional frameworks. Maturin mixed
-   layout ships both `splinther_neutronics` and `splinther` namespace packages.
+4. **Python bridge:** Rust `FieldTensor` owning an `Arc<Array1<f64>>` and
+   exposing CPU DLPack capsules that each allocate an independent owned
+   `DLManagedTensor` with real deleter/capsule destructor retention, plus a
+   read-only zero-copy NumPy view marked non-writeable; `DifferentiableReactor`
+   exposes exact adjoint `value_and_grad`; packaged `splinther.torch`
+   (`torch.autograd.Function`, host-list scalar/gradient transfer) and
+   `splinther.jax` (`jax.custom_vjp`) adapters are gated on optional frameworks.
+   Maturin mixed layout ships both `splinther_neutronics` and `splinther`
+   namespace packages. DLPack remains CPU-only without GPU/VRAM or stream
+   synchronization semantics (see `CAVEAT.md`).
 5. **Ecosystem:** CLI `optimize`, `verify-design --mc-keff`, `export-cad`, `pbmr`,
    `msr`, `sfr`; GUI headless topology evolution/Pareto/report helpers;
    benchmarks and TOML schema sections; CI smoke commands.
@@ -49,6 +54,13 @@ Automated gates passing in CPU CI: SIMP chain-rule `<1e-7`, coupled adjoint
 temperature reduction with feasible constraints, DLPack pointer identity,
 gradient finite-difference checks, POD reconstruction, precursor mass
 conservation, and negative flowering coefficient finite-difference consistency.
+Post-audit fixes recorded in `CAVEAT.md`: DLPack capsule ownership/lifetime
+and read-only NumPy views; shared optimize/verify/export iso-surface mesh;
+explicit config validation and middle beta schedule; Nusselt C1 continuity;
+20-variable deterministic GPT and 20-DOF structural adjoint FD checks;
+analytical box-conduction series; 3σ Monte Carlo bounds; qualified CLI
+surrogate PASS labels; runtime-only schema generation.
+
 Not executable in this environment and explicitly recorded in `CAVEAT.md`:
 full-core sparse coupled adjoint; real GPU MC/T-H verification and trust-region
 MGXS updates; Torch/JAX `gradcheck`; NEA PBMR-400, MSRE/CNRS, and SFR

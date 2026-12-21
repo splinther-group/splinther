@@ -1,14 +1,14 @@
 //! Phase 5 CLI runners: topology optimization, verification gate, CAD export,
 //! and multi-reactor (PBMR/MSR/SFR) expansion benchmarks.
-#![allow(clippy::type_complexity, clippy::field_reassign_with_default)]
+#![allow(clippy::type_complexity)]
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
-use splinther_core::config::ReactorDefinition;
+use anyhow::{Context, Result, bail};
+use splinther_core::config::{OptimizationConfig, ReactorDefinition};
 use splinther_fuel::{MetallicFuelModel, MetallicFuelPin, MsrFuelChemistry};
-use splinther_geom::stl::{extract_voxel_isosurface, write_binary_stl, write_obj};
+use splinther_geom::stl::{SurfaceMesh, extract_voxel_isosurface, write_binary_stl, write_obj};
 use splinther_mechanics::{CoreFloweringModel, HexDuctBowing};
 use splinther_neutronics::{
     FlowingPrecursorModel, PebbleRecirculationModel, axial_coolant_temperature_k,
@@ -17,10 +17,7 @@ use splinther_opt::{
     BlockDesign, DesignLimits, HtgrBlockBenchmark, MmaOptimizer, MmaOptions, MmaResult,
     VerificationGate, VerificationReport,
 };
-use splinther_thermo::{
-    LiquidMetalCorrelation, cheng_todreas_friction, liquid_metal_nusselt,
-    zbs_effective_conductivity_w_m_k,
-};
+use splinther_thermo::{LiquidMetalCorrelation, cheng_todreas_friction, liquid_metal_nusselt};
 
 /// Topology-optimization CLI report.
 #[derive(Debug, Clone)]
@@ -45,7 +42,7 @@ pub struct OptimizeReport {
     pub filter_radius_cm: f64,
     /// Exported STL path.
     pub stl_path: PathBuf,
-    /// Whether the STL is watertight.
+    /// Whether the exported STL surface is watertight.
     pub stl_watertight: bool,
     /// Final projected densities.
     pub density: Vec<f64>,
@@ -64,14 +61,14 @@ pub struct VerifyReport {
     pub gate: Option<VerificationReport>,
     /// Optimized deterministic metrics.
     pub metrics: splinther_opt::CandidateMetrics,
-    /// Optional STL path.
+    /// Exported STL path.
     pub stl_path: PathBuf,
 }
 
 /// PBMR equilibrium CLI report.
 #[derive(Debug, Clone)]
 pub struct PbmrReport {
-    /// Equilibrium k-effective.
+    /// Equilibrium k-effective (reduced surrogate).
     pub k_eff: f64,
     /// Reference k-effective from config.
     pub reference_k_eff: f64,
@@ -117,6 +114,20 @@ pub struct SfrReport {
     pub fuel_gas_pressure_mpa: f64,
     /// Liquid sodium thermal conductivity at operating temperature.
     pub sodium_conductivity_w_m_k: f64,
+    /// Representative Mikityuk liquid-metal Nusselt number.
+    pub mikityuk_nusselt: f64,
+    /// Representative Cheng-Todreas Darcy friction factor.
+    pub cheng_todreas_friction: f64,
+}
+
+struct SolvedOptimization {
+    bench: HtgrBlockBenchmark,
+    baseline: BlockDesign,
+    best: BlockDesign,
+    result: MmaResult,
+    mesh: SurfaceMesh,
+    stl_path: PathBuf,
+    watertight: bool,
 }
 
 fn parse(input: &Path) -> Result<ReactorDefinition> {
@@ -125,53 +136,171 @@ fn parse(input: &Path) -> Result<ReactorDefinition> {
     toml::from_str(&text).context("parsing TOML")
 }
 
-fn limits_from_config(config: &ReactorDefinition) -> DesignLimits {
-    let mut limits = DesignLimits::default();
-    if let Some(opt) = &config.optimization {
-        limits.thermal_p_norm = opt.objective.p_norm.max(1.0);
-        for c in &opt.constraints {
-            match c.kind.as_str() {
-                "keff_min" => limits.k_eff_min = c.value,
-                "pressure_drop_max_pa" => limits.pressure_drop_max_pa = c.value,
-                "pnorm_graphite_stress_max_mpa" => limits.stress_max_mpa = c.value,
-                "peak_fuel_temp_max_k" => limits.peak_temp_max_k = c.value,
-                _ => {}
-            }
-        }
+fn validate_beta_schedule(schedule: &[f64]) -> Result<()> {
+    if schedule.is_empty() {
+        bail!("optimization.heaviside_beta_schedule must not be empty");
     }
-    limits
+    if schedule.iter().any(|b| !b.is_finite() || *b <= 0.0) {
+        bail!("optimization.heaviside_beta_schedule entries must be finite and positive");
+    }
+    if schedule.windows(2).any(|w| w[1] < w[0]) {
+        bail!("optimization.heaviside_beta_schedule must be non-decreasing");
+    }
+    Ok(())
 }
 
-fn benchmark_from_config(config: &ReactorDefinition) -> HtgrBlockBenchmark {
-    let mut bench = HtgrBlockBenchmark::default();
-    bench.limits = limits_from_config(config);
+fn resolved_beta(schedule: &[f64]) -> Result<f64> {
+    validate_beta_schedule(schedule)?;
+    // Explicit middle-schedule stage for the reduced CPU benchmark; the upper
+    // beta continuation stages remain deferred (see CAVEAT.md).
+    let mid = schedule[schedule.len() / 2];
+    Ok(mid.clamp(1.0, 4.0))
+}
+
+fn validate_optimization_config(opt: &OptimizationConfig) -> Result<()> {
+    if opt.algorithm != "mma" {
+        bail!(
+            "unsupported optimization.algorithm `{}`; this reduced CLI supports only `mma`",
+            opt.algorithm
+        );
+    }
+    if opt.parameterization != "simp_density" {
+        bail!(
+            "unsupported optimization.parameterization `{}`; this CLI supports only `simp_density`",
+            opt.parameterization
+        );
+    }
+    if opt.objective.kind != "minimize_pnorm_fuel_temp" {
+        bail!(
+            "unsupported optimization.objective.type `{}`; expected `minimize_pnorm_fuel_temp`",
+            opt.objective.kind
+        );
+    }
+    if !opt.objective.p_norm.is_finite() || opt.objective.p_norm < 1.0 {
+        bail!("optimization.objective.p_norm must be finite and >= 1");
+    }
+    if !opt.filter_radius_cm.is_finite() || opt.filter_radius_cm <= 0.0 {
+        bail!("optimization.filter_radius_cm must be finite and positive");
+    }
+    if !opt.enforce_overhang_deg.is_finite()
+        || opt.enforce_overhang_deg <= 0.0
+        || opt.enforce_overhang_deg >= 90.0
+    {
+        bail!("optimization.enforce_overhang_deg must be in (0, 90)");
+    }
+    if opt.max_iterations == 0 {
+        bail!("optimization.max_iterations must be positive");
+    }
+    validate_beta_schedule(&opt.heaviside_beta_schedule)?;
+    let verification = &opt.verification;
+    if verification.mc_particles_per_batch == 0 || verification.mc_active_batches == 0 {
+        bail!("optimization.verification Monte Carlo counts must be positive");
+    }
+    if !verification.max_keff_discrepancy_pcm.is_finite()
+        || verification.max_keff_discrepancy_pcm < 0.0
+    {
+        bail!("optimization.verification.max_keff_discrepancy_pcm must be finite and >= 0");
+    }
+    limits_from_optimization(opt)?;
+    Ok(())
+}
+
+fn limits_from_optimization(opt: &OptimizationConfig) -> Result<DesignLimits> {
+    let mut limits = DesignLimits {
+        thermal_p_norm: opt.objective.p_norm,
+        ..DesignLimits::default()
+    };
+    for c in &opt.constraints {
+        if !c.value.is_finite() {
+            bail!("optimization constraint `{}` has non-finite value", c.kind);
+        }
+        match c.kind.as_str() {
+            "keff_min" => limits.k_eff_min = c.value,
+            "pressure_drop_max_pa" => limits.pressure_drop_max_pa = c.value,
+            "pnorm_graphite_stress_max_mpa" => {
+                limits.stress_max_mpa = c.value;
+                if let Some(p) = c.p_norm {
+                    if !p.is_finite() || p < 1.0 {
+                        bail!("stress p_norm must be finite and >= 1");
+                    }
+                    limits.stress_p_norm = p;
+                }
+            }
+            "peak_fuel_temp_max_k" => limits.peak_temp_max_k = c.value,
+            other => bail!(
+                "unsupported optimization constraint type `{other}`; expected one of \
+                 `keff_min`, `pressure_drop_max_pa`, \
+                 `pnorm_graphite_stress_max_mpa`, `peak_fuel_temp_max_k`"
+            ),
+        }
+    }
+    Ok(limits)
+}
+
+fn limits_from_config(config: &ReactorDefinition) -> Result<DesignLimits> {
+    match &config.optimization {
+        Some(opt) => {
+            validate_optimization_config(opt)?;
+            limits_from_optimization(opt)
+        }
+        None => Ok(DesignLimits::default()),
+    }
+}
+
+fn benchmark_from_config(config: &ReactorDefinition) -> Result<HtgrBlockBenchmark> {
+    let limits = limits_from_config(config)?;
+    let mut bench = HtgrBlockBenchmark {
+        limits,
+        ..HtgrBlockBenchmark::default()
+    };
     if let Some(opt) = &config.optimization {
         let spacing = bench.spacing_cm;
         // Guardrail: Helmholtz filter radius must resolve at least two cells.
         bench.filter_radius_cm = opt.filter_radius_cm.max(2.0 * spacing);
         bench.overhang_deg = opt.enforce_overhang_deg.clamp(5.0, 85.0);
-        // Reduced benchmark runs at mid-schedule sharpness to bound CPU time;
-        // the upper beta continuation stages are recorded in the ADR caveats.
-        let schedule_beta = opt
-            .heaviside_beta_schedule
-            .iter()
-            .copied()
-            .fold(4.0_f64, |acc, b| acc.min(b.max(1.0)));
-        bench.beta = schedule_beta.clamp(1.0, 4.0);
+        bench.beta = resolved_beta(&opt.heaviside_beta_schedule)?;
     }
-    bench
+    Ok(bench)
 }
 
-fn solve_optimization(
-    config: &ReactorDefinition,
-) -> Result<(
-    HtgrBlockBenchmark,
-    BlockDesign,
-    BlockDesign,
-    MmaResult,
-    PathBuf,
-)> {
-    let bench = benchmark_from_config(config);
+fn printed_density_isosurface(
+    rho_printed: &[f64],
+    dims: [usize; 3],
+    spacing_cm: f64,
+) -> Result<SurfaceMesh> {
+    if dims.contains(&0) {
+        bail!("refusing to extract CAD surface from an empty design grid");
+    }
+    let expected = dims[0] * dims[1] * dims[2];
+    if rho_printed.len() != expected {
+        bail!(
+            "density field length {} does not match grid cells {expected}",
+            rho_printed.len()
+        );
+    }
+    let max_density = rho_printed.iter().copied().fold(0.0_f64, f64::max);
+    if max_density <= 0.0 || rho_printed.iter().any(|r| !r.is_finite()) {
+        bail!("optimized density field has no finite positive material");
+    }
+    let mut phi: Vec<f64> = rho_printed.iter().map(|&r| 0.5 - r).collect();
+    if phi.iter().all(|&v| v >= 0.0) {
+        // Fallback threshold at half the maximum density keeps the densest
+        // region as a closed solid when all densities stay below 0.5.
+        let threshold = 0.5 * max_density;
+        phi = rho_printed.iter().map(|&r| threshold - r).collect();
+    }
+    if !phi.iter().any(|&v| v < 0.0) {
+        bail!("no solid region formed at the density iso-threshold");
+    }
+    extract_voxel_isosurface(&phi, dims, [0.0, 0.0, 0.0], spacing_cm, 0.0)
+        .map_err(|e| anyhow::anyhow!("STL iso-surface failed: {e}"))
+}
+
+fn solve_optimization(config: &ReactorDefinition) -> Result<SolvedOptimization> {
+    let bench = benchmark_from_config(config)?;
+    if bench.cells() == 0 {
+        bail!("HTGR topology benchmark grid has zero cells");
+    }
     let base_raw = bench.baseline_raw();
     let baseline = bench
         .evaluate(&base_raw)
@@ -179,7 +308,7 @@ fn solve_optimization(
     let max_iterations = config
         .optimization
         .as_ref()
-        .map_or(120, |o| o.max_iterations.clamp(20, 150));
+        .map_or(120, |o| o.max_iterations);
     let bounds = vec![(0.05, 0.95); bench.cells()];
     let eps = 1e-6;
     let cache: RefCell<Option<(Vec<f64>, BlockDesign, Vec<f64>, Vec<(f64, Vec<f64>)>)>> =
@@ -196,6 +325,7 @@ fn solve_optimization(
         *cache.borrow_mut() = Some((x.to_vec(), d.clone(), g.clone(), c.clone()));
         Ok((d, g, c))
     };
+    let eval_error: RefCell<Option<String>> = RefCell::new(None);
     let opt = MmaOptimizer::new(MmaOptions {
         max_iterations,
         outer_iterations: 8,
@@ -205,38 +335,30 @@ fn solve_optimization(
         .minimize(
             &bounds,
             &base_raw,
-            |x| {
-                let (d, g, _) = eval(x).unwrap_or_else(|e| panic!("{e}"));
-                (d.peak_p_norm_temp_k, g)
+            |x| match eval(x) {
+                Ok((d, g, _)) => (d.peak_p_norm_temp_k, g),
+                Err(e) => {
+                    *eval_error.borrow_mut() = Some(e.to_string());
+                    (1.0e30, vec![0.0; x.len()])
+                }
             },
-            |x| eval(x).unwrap_or_else(|e| panic!("{e}")).2,
+            |x| match eval(x) {
+                Ok((_, _, c)) => c,
+                Err(e) => {
+                    *eval_error.borrow_mut() = Some(e.to_string());
+                    Vec::new()
+                }
+            },
         )
         .map_err(|e| anyhow::anyhow!("optimizer failed: {e}"))?;
+    if let Some(err) = eval_error.into_inner() {
+        bail!("optimizer evaluation failed: {err}");
+    }
     let optimized = bench
         .evaluate(&result.x)
         .map_err(|e| anyhow::anyhow!("optimized evaluation failed: {e}"))?;
-    let n = bench.cells();
-    let mut phi: Vec<f64> = optimized.rho_printed.iter().map(|&r| 0.5 - r).collect();
-    if phi.iter().all(|&v| v >= 0.0) {
-        // Ensure at least the densest region forms a closed solid if the
-        // optimized density stays below the 0.5 iso-threshold.
-        let max_density = optimized
-            .rho_printed
-            .iter()
-            .copied()
-            .fold(0.0_f64, f64::max);
-        let threshold = 0.5 * max_density;
-        phi = optimized
-            .rho_printed
-            .iter()
-            .map(|&r| threshold - r)
-            .collect();
-    }
-    if phi.iter().all(|&v| v >= 0.0) || n == 0 {
-        phi[0] = -1.0;
-    }
-    let mesh = extract_voxel_isosurface(&phi, bench.dims, [0.0, 0.0, 0.0], bench.spacing_cm, 0.0)
-        .map_err(|e| anyhow::anyhow!("STL iso-surface failed: {e}"))?;
+    let mesh = printed_density_isosurface(&optimized.rho_printed, bench.dims, bench.spacing_cm)?;
+    let watertight = mesh.is_watertight();
     let stl_path = config
         .optimization
         .as_ref()
@@ -251,7 +373,15 @@ fn solve_optimization(
     }
     write_binary_stl(&stl_path, &mesh, "SPLINTHER optimized HTGR block")
         .map_err(|e| anyhow::anyhow!("STL export failed: {e}"))?;
-    Ok((bench, baseline, optimized, result, stl_path))
+    Ok(SolvedOptimization {
+        bench,
+        baseline,
+        best: optimized,
+        result,
+        mesh,
+        stl_path,
+        watertight,
+    })
 }
 
 /// Run topology optimization and export a watertight STL.
@@ -261,34 +391,24 @@ fn solve_optimization(
 /// Returns an error for configuration, optimizer, or export failures.
 pub fn optimize_command(input: &Path) -> Result<OptimizeReport> {
     let config = parse(input)?;
-    let (bench, baseline, best, result, stl_path) = solve_optimization(&config)?;
-    let mesh_phi: Vec<f64> = best.rho_printed.iter().map(|&r| 0.5 - r).collect();
-    let stl_watertight = if result.x.is_empty() {
-        false
-    } else {
-        // Recompute topology check from the exported path's mesh dimensions.
-        let threshold = 0.5 * best.rho_printed.iter().copied().fold(0.0_f64, f64::max);
-        let phi: Vec<f64> = best.rho_printed.iter().map(|&r| threshold - r).collect();
-        let _ = mesh_phi;
-        extract_voxel_isosurface(&phi, bench.dims, [0.0, 0.0, 0.0], bench.spacing_cm, 0.0)
-            .is_ok_and(|m| m.is_watertight())
-    };
-    let feasible = bench.limits.is_feasible(&best.metrics, 1e-2);
+    let solved = solve_optimization(&config)?;
+    let feasible = solved.bench.limits.is_feasible(&solved.best.metrics, 1e-2);
     Ok(OptimizeReport {
-        baseline_peak_temp_k: baseline.metrics.peak_fuel_temp_k,
-        optimized_peak_temp_k: best.metrics.peak_fuel_temp_k,
-        temperature_reduction_k: baseline.metrics.peak_fuel_temp_k - best.metrics.peak_fuel_temp_k,
-        baseline_metrics: baseline.metrics,
-        optimized_metrics: best.metrics,
+        baseline_peak_temp_k: solved.baseline.metrics.peak_fuel_temp_k,
+        optimized_peak_temp_k: solved.best.metrics.peak_fuel_temp_k,
+        temperature_reduction_k: solved.baseline.metrics.peak_fuel_temp_k
+            - solved.best.metrics.peak_fuel_temp_k,
+        baseline_metrics: solved.baseline.metrics,
+        optimized_metrics: solved.best.metrics,
         feasible,
-        iterations: result.iterations,
-        converged: result.converged,
-        filter_radius_cm: bench.filter_radius_cm,
-        stl_path,
-        stl_watertight,
-        density: best.rho_printed,
-        dims: bench.dims,
-        spacing_cm: bench.spacing_cm,
+        iterations: solved.result.iterations,
+        converged: solved.result.converged,
+        filter_radius_cm: solved.bench.filter_radius_cm,
+        stl_path: solved.stl_path,
+        stl_watertight: solved.watertight,
+        density: solved.best.rho_printed,
+        dims: solved.bench.dims,
+        spacing_cm: solved.bench.spacing_cm,
     })
 }
 
@@ -300,7 +420,7 @@ pub fn optimize_command(input: &Path) -> Result<OptimizeReport> {
 /// Returns an error for configuration/optimizer/verification failures.
 pub fn verify_design_command(input: &Path, mc_keff: Option<f64>) -> Result<VerifyReport> {
     let config = parse(input)?;
-    let (_bench, _baseline, best, _result, stl_path) = solve_optimization(&config)?;
+    let solved = solve_optimization(&config)?;
     let gate_config = config
         .optimization
         .as_ref()
@@ -312,21 +432,23 @@ pub fn verify_design_command(input: &Path, mc_keff: Option<f64>) -> Result<Verif
         return Ok(VerifyReport {
             executed: false,
             gate: None,
-            metrics: best.metrics,
-            stl_path,
+            metrics: solved.best.metrics,
+            stl_path: solved.stl_path,
         });
     };
-    let phi: Vec<f64> = best.rho_printed.iter().map(|&r| 0.5 - r).collect();
-    let watertight = extract_voxel_isosurface(&phi, [4, 1, 3], [0.0, 0.0, 0.0], 10.0, 0.0)
-        .is_ok_and(|m| m.is_watertight());
     let report = gate_config
-        .evaluate(best.metrics.k_eff, mc, Some(&stl_path), watertight)
+        .evaluate(
+            solved.best.metrics.k_eff,
+            mc,
+            Some(&solved.stl_path),
+            solved.watertight,
+        )
         .map_err(|e| anyhow::anyhow!("verification gate failed: {e}"))?;
     Ok(VerifyReport {
         executed: true,
         gate: Some(report),
-        metrics: best.metrics,
-        stl_path,
+        metrics: solved.best.metrics,
+        stl_path: solved.stl_path,
     })
 }
 
@@ -337,11 +459,10 @@ pub fn verify_design_command(input: &Path, mc_keff: Option<f64>) -> Result<Verif
 /// Returns an error for configuration/optimizer/export failures.
 pub fn export_cad_command(input: &Path, out_path: &Path) -> Result<PathBuf> {
     let config = parse(input)?;
-    let (bench, _baseline, best, _result, stl_path) = solve_optimization(&config)?;
-    let threshold = 0.5 * best.rho_printed.iter().copied().fold(0.0_f64, f64::max);
-    let phi: Vec<f64> = best.rho_printed.iter().map(|&r| threshold - r).collect();
-    let mesh = extract_voxel_isosurface(&phi, bench.dims, [0.0, 0.0, 0.0], bench.spacing_cm, 0.0)
-        .map_err(|e| anyhow::anyhow!("CAD surface extraction failed: {e}"))?;
+    let solved = solve_optimization(&config)?;
+    if !solved.watertight {
+        bail!("refusing to export a non-watertight optimized surface");
+    }
     if let Some(parent) = out_path.parent() {
         std::fs::create_dir_all(parent)
             .with_context(|| format!("creating {}", parent.display()))?;
@@ -352,17 +473,16 @@ pub fn export_cad_command(input: &Path, out_path: &Path) -> Result<PathBuf> {
         .unwrap_or("stl")
         .to_ascii_lowercase();
     if ext == "obj" {
-        write_obj(out_path, &mesh, "splinther_optimized_block")
+        write_obj(out_path, &solved.mesh, "splinther_optimized_block")
             .map_err(|e| anyhow::anyhow!("OBJ export failed: {e}"))?;
     } else {
-        write_binary_stl(out_path, &mesh, "SPLINTHER exported CAD geometry")
+        write_binary_stl(out_path, &solved.mesh, "SPLINTHER exported CAD geometry")
             .map_err(|e| anyhow::anyhow!("STL export failed: {e}"))?;
     }
-    let _ = stl_path;
     Ok(out_path.to_path_buf())
 }
 
-/// Run PBMR-style pebble recirculation equilibrium benchmark.
+/// Run PBMR-style pebble recirculation equilibrium benchmark (reduced surrogate).
 ///
 /// # Errors
 ///
@@ -370,10 +490,12 @@ pub fn export_cad_command(input: &Path, out_path: &Path) -> Result<PathBuf> {
 pub fn pbmr_command(input: &Path) -> Result<PbmrReport> {
     let config = parse(input)?;
     let pbmr = config.pbmr.unwrap_or_default();
-    let mut model = PebbleRecirculationModel::default();
-    model.axial_zones = pbmr.axial_zones.max(1);
-    model.passes_before_discharge = pbmr.passes_before_discharge.max(1);
-    model.burnup_per_pass_at_pct = pbmr.burnup_per_pass_at_pct.max(0.0);
+    let model = PebbleRecirculationModel {
+        axial_zones: pbmr.axial_zones.max(1),
+        passes_before_discharge: pbmr.passes_before_discharge.max(1),
+        burnup_per_pass_at_pct: pbmr.burnup_per_pass_at_pct.max(0.0),
+        ..PebbleRecirculationModel::default()
+    };
     let result = model
         .solve(200, 1e-10)
         .map_err(|e| anyhow::anyhow!("PBMR solve failed: {e}"))?;
@@ -399,14 +521,6 @@ pub fn pbmr_command(input: &Path) -> Result<PbmrReport> {
         0.0,
     )
     .map_err(|e| anyhow::anyhow!("pebble packing failed: {e}"))?;
-    let _ = zbs_effective_conductivity_w_m_k(
-        30.0,
-        config.thermo.inlet_temp_k / 300.0 * 0.15,
-        0.39,
-        900.0,
-        pbmr.pebble_radius_cm * 0.02,
-        0.5,
-    );
     Ok(PbmrReport {
         k_eff: result.k_eff,
         reference_k_eff: pbmr.reference_k_eff,
@@ -418,7 +532,7 @@ pub fn pbmr_command(input: &Path) -> Result<PbmrReport> {
     })
 }
 
-/// Run MSR flowing-fuel precursor drift and xenon-stripping benchmark.
+/// Run MSR flowing-fuel precursor drift and xenon-stripping benchmark (reduced surrogate).
 ///
 /// # Errors
 ///
@@ -453,7 +567,8 @@ pub fn msr_command(input: &Path) -> Result<MsrReport> {
     let salt_kind = match msr.salt.as_str() {
         "flinak" => splinther_data::MoltenSaltKind::FliNaK,
         "nacl_ucl3" => splinther_data::MoltenSaltKind::NaclUcl3,
-        _ => splinther_data::MoltenSaltKind::FliBe,
+        "flibe" => splinther_data::MoltenSaltKind::FliBe,
+        other => bail!("unsupported MSR salt `{other}`; expected flibe, flinak, or nacl_ucl3"),
     };
     let salt = splinther_data::MoltenSaltEos::properties(salt_kind, msr.temperature_k)
         .map_err(|e| anyhow::anyhow!("salt EOS failed: {e}"))?;
@@ -466,7 +581,7 @@ pub fn msr_command(input: &Path) -> Result<MsrReport> {
     })
 }
 
-/// Run SFR core-flowering and metallic-fuel benchmark.
+/// Run SFR core-flowering and metallic-fuel benchmark (reduced surrogate).
 ///
 /// # Errors
 ///
@@ -494,21 +609,29 @@ pub fn sfr_command(input: &Path) -> Result<SfrReport> {
         [2, 2, 3],
     )
     .map_err(|e| anyhow::anyhow!("mesh failed: {e}"))?;
-    let _deformed = model
+    let deformed = model
         .deform_mesh(&mesh, sfr.grid_temp_k)
         .map_err(|e| anyhow::anyhow!("deformation failed: {e}"))?;
+    if deformed.total_volume() <= mesh.total_volume() {
+        bail!("thermal expansion deformation did not increase mesh volume");
+    }
     let duct = HexDuctBowing::default();
     let bow_mm = duct.free_bow_m() * 1000.0;
-    let mut pin = MetallicFuelPin::default();
-    pin.burnup_at_pct = sfr.fuel_burnup_at_pct;
-    pin.fuel_temp_k = sfr.grid_temp_k + 100.0;
+    let pin = MetallicFuelPin {
+        burnup_at_pct: sfr.fuel_burnup_at_pct,
+        fuel_temp_k: sfr.grid_temp_k + 100.0,
+        ..MetallicFuelPin::default()
+    };
     let gas_mpa = pin.fission_gas_pressure_pa() * 1e-6;
-    let _fuel_model = MetallicFuelModel::new(pin, 4)
+    let fuel_model = MetallicFuelModel::new(pin, 4)
         .map_err(|e| anyhow::anyhow!("metallic fuel model failed: {e}"))?;
+    if fuel_model.cells() != 4 {
+        bail!("metallic fuel model returned unexpected cell count");
+    }
     let sodium = splinther_data::LiquidSodiumEos::properties(sfr.grid_temp_k)
         .map_err(|e| anyhow::anyhow!("sodium EOS failed: {e}"))?;
-    let _nu = liquid_metal_nusselt(LiquidMetalCorrelation::Mikityuk, 300.0);
-    let _f = cheng_todreas_friction(20_000.0, 1.2, 20.0);
+    let nu = liquid_metal_nusselt(LiquidMetalCorrelation::Mikityuk, 300.0);
+    let friction = cheng_todreas_friction(20_000.0, 1.2, 20.0);
     Ok(SfrReport {
         reactivity_coefficient_pcm_per_k: coeff,
         fd_relative_error: fd_err,
@@ -516,5 +639,69 @@ pub fn sfr_command(input: &Path) -> Result<SfrReport> {
         duct_bow_mm: bow_mm,
         fuel_gas_pressure_mpa: gas_mpa,
         sodium_conductivity_w_m_k: sodium.thermal_conductivity_w_m_k,
+        mikityuk_nusselt: nu,
+        cheng_todreas_friction: friction,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use splinther_core::config::OptimizationConstraintConfig;
+
+    #[test]
+    fn beta_schedule_uses_explicit_middle_stage() {
+        let schedule = [1.0, 2.0, 4.0, 8.0, 16.0];
+        let beta = resolved_beta(&schedule).unwrap_or_else(|e| panic!("{e}"));
+        assert!((beta - 4.0).abs() < 1e-12, "beta {beta}");
+        assert!(
+            (resolved_beta(&[4.0, 8.0, 16.0]).unwrap_or_else(|e| panic!("{e}")) - 4.0).abs()
+                < 1e-12
+        );
+        assert!(resolved_beta(&[]).is_err());
+        assert!(resolved_beta(&[1.0, 0.0]).is_err());
+        assert!(resolved_beta(&[4.0, 2.0]).is_err());
+        assert!(resolved_beta(&[1.0, f64::NAN]).is_err());
+    }
+
+    #[test]
+    fn unsupported_optimization_configs_return_errors() {
+        let base = OptimizationConfig::default();
+        assert!(validate_optimization_config(&base).is_ok());
+        let mut bad_algorithm = base.clone();
+        bad_algorithm.algorithm = "lbfgsb".to_string();
+        assert!(validate_optimization_config(&bad_algorithm).is_err());
+        let mut bad_param = base.clone();
+        bad_param.parameterization = "sdf_parametric".to_string();
+        assert!(validate_optimization_config(&bad_param).is_err());
+        let mut bad_objective = base.clone();
+        bad_objective.objective.kind = "something_else".to_string();
+        assert!(validate_optimization_config(&bad_objective).is_err());
+        let mut bad_constraint = base.clone();
+        bad_constraint.constraints = vec![OptimizationConstraintConfig {
+            kind: "keff_min_typo".to_string(),
+            value: 1.5,
+            p_norm: None,
+        }];
+        assert!(validate_optimization_config(&bad_constraint).is_err());
+        let mut stress = base;
+        stress.constraints = vec![OptimizationConstraintConfig {
+            kind: "pnorm_graphite_stress_max_mpa".to_string(),
+            value: 17.5,
+            p_norm: Some(6.0),
+        }];
+        let limits = limits_from_optimization(&stress).unwrap_or_else(|e| panic!("{e}"));
+        assert!((limits.stress_max_mpa - 17.5).abs() < 1e-12);
+        assert!((limits.stress_p_norm - 6.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn printed_density_isosurface_is_watertight_and_rejects_bad_grids() {
+        let mesh = printed_density_isosurface(&[0.1; 12], [4, 1, 3], 10.0)
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert!(mesh.is_watertight());
+        assert!(printed_density_isosurface(&[], [0, 1, 3], 10.0).is_err());
+        assert!(printed_density_isosurface(&[0.0; 12], [4, 1, 3], 10.0).is_err());
+        assert!(printed_density_isosurface(&[0.2; 11], [4, 1, 3], 10.0).is_err());
+    }
 }

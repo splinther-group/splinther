@@ -1039,7 +1039,7 @@ mod tests {
     fn adjoint_identity_matches_forward_and_gpt_matches_finite_differences() {
         let (solver, forward) = small_problem();
         let adjoint = solver
-            .solve_adjoint(&forward, 1e-12, 300)
+            .solve_adjoint(&forward, 1e-13, 400)
             .unwrap_or_else(|e| panic!("{e}"));
         assert!(
             (forward.k_eff - adjoint.k_eff).abs() < 1e-8,
@@ -1050,47 +1050,80 @@ mod tests {
         let maps = solver
             .gpt_sensitivities(&forward, &adjoint)
             .unwrap_or_else(|e| panic!("{e}"));
-
-        // Finite difference for absorption in cell 0, thermal group 0.
-        let delta = 1e-4;
         let base_xs = solver.xs().clone();
-        let perturbed = |mult_abs: f64, mult_nuf: f64| -> f64 {
+        // Build the pool of non-zero design variables (all cell/group
+        // absorption and thermal nu-fission entries), shuffle deterministically,
+        // and verify 20 central finite differences.
+        let mut variables: Vec<(usize, usize, bool)> = Vec::new();
+        for cell in 0..solver.cells() {
+            for group in 0..solver.groups() {
+                if base_xs.cell_xs[cell][group].absorption.abs() > 1e-10 {
+                    variables.push((cell, group, false));
+                }
+                if base_xs.cell_xs[cell][group].nu_fission.abs() > 1e-10
+                    && base_xs.cell_xs[cell][group].chi.abs() > 1e-12
+                {
+                    variables.push((cell, group, true));
+                }
+            }
+        }
+        let mut rng_state = 0x9E37_79B9_7F4A_7C15_u64;
+        for i in (1..variables.len()).rev() {
+            rng_state = rng_state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let j = (rng_state as usize) % (i + 1);
+            variables.swap(i, j);
+        }
+        let chosen: Vec<_> = variables.into_iter().take(20).collect();
+        assert_eq!(chosen.len(), 20);
+        let solve_k = |cell: usize, group: usize, is_nuf: bool, delta: f64| -> f64 {
             let mut rows = base_xs.cell_xs.clone();
-            let mut xs0 = rows[0][0].clone();
-            xs0.absorption *= mult_abs;
-            xs0.total += xs0.absorption - base_xs.cell_xs[0][0].absorption;
-            xs0.nu_fission *= mult_nuf;
-            rows[0][0] = xs0;
-            let lib = MgxsLibrary::new(2, rows).unwrap_or_else(|e| panic!("{e}"));
+            let mut xs0 = rows[cell][group].clone();
+            if is_nuf {
+                xs0.nu_fission += delta;
+            } else {
+                xs0.absorption += delta;
+                xs0.total += delta;
+            }
+            rows[cell][group] = xs0;
+            let lib = MgxsLibrary::new(solver.groups(), rows).unwrap_or_else(|e| panic!("{e}"));
             let s = DeterministicSolver::new(
                 solver.mesh().as_ref().clone(),
                 lib,
                 solver.boundary().clone(),
             )
             .unwrap_or_else(|e| panic!("{e}"));
-            s.solve_eigenvalue(1e-12, 300)
-                .unwrap_or_else(|e| panic!("{e}"))
-                .k_eff
+            let result = s
+                .solve_eigenvalue(1e-13, 600)
+                .unwrap_or_else(|e| panic!("{e}"));
+            assert!(result.converged, "eigenvalue solve did not converge");
+            result.k_eff
         };
-        let base = perturbed(1.0, 1.0);
-        let abs_plus = perturbed(1.0 + delta, 1.0);
-        let abs_minus = perturbed(1.0 - delta, 1.0);
-        let fd_abs = (abs_plus - abs_minus) / (2.0 * delta * base_xs.cell_xs[0][0].absorption);
-        let gpt_abs = maps.absorption[0][0];
-        assert!(
-            (fd_abs - gpt_abs).abs() / fd_abs.abs().max(1e-12) < 0.01,
-            "abs fd {fd_abs} gpt {gpt_abs}"
-        );
-        let nuf_plus = perturbed(1.0, 1.0 + delta);
-        let nuf_minus = perturbed(1.0, 1.0 - delta);
-        let fd_nuf =
-            (nuf_plus - nuf_minus) / (2.0 * delta * base_xs.cell_xs[0][0].nu_fission.max(1e-30));
-        let gpt_nuf = maps.nu_fission[0][0];
-        assert!(
-            (fd_nuf - gpt_nuf).abs() / fd_nuf.abs().max(1e-30) < 0.01,
-            "nuf fd {fd_nuf} gpt {gpt_nuf}"
-        );
-        let _ = base;
+        let mut max_rel = 0.0_f64;
+        for (cell, group, is_nuf) in chosen {
+            let base = if is_nuf {
+                base_xs.cell_xs[cell][group].nu_fission
+            } else {
+                base_xs.cell_xs[cell][group].absorption
+            };
+            let delta = 1.0e-4 * base.abs();
+            let kp = solve_k(cell, group, is_nuf, delta);
+            let km = solve_k(cell, group, is_nuf, -delta);
+            let fd = (kp - km) / (2.0 * delta);
+            let gpt = if is_nuf {
+                maps.nu_fission[group][cell]
+            } else {
+                maps.absorption[group][cell]
+            };
+            let rel = (fd - gpt).abs() / fd.abs().max(1e-10);
+            max_rel = max_rel.max(rel);
+            assert!(
+                rel < 1e-5,
+                "cell {cell} group {group} nuf={is_nuf}: fd {fd:.12e} gpt {gpt:.12e} rel {rel:.3e}"
+            );
+        }
+        assert!(max_rel < 1e-5);
     }
 
     #[test]

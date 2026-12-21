@@ -1,8 +1,8 @@
 //! PyO3 bindings and zero-copy NumPy buffer exposure.
 
-use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use numpy::PyArray1;
 use numpy::ndarray::Array1;
@@ -15,6 +15,14 @@ use splinther_neutronics::{NeutronicsError, Simulation, SimulationOverrides, Sim
 
 fn to_py_err(err: NeutronicsError) -> PyErr {
     PyRuntimeError::new_err(err.to_string())
+}
+
+/// Mark a borrowed zero-copy NumPy view read-only so Python cannot mutate
+/// Rust-owned immutable buffers through the view.
+#[allow(clippy::elidable_lifetime_names)]
+fn readonly_view<'py>(array: Bound<'py, PyArray1<f64>>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+    array.as_any().call_method1("setflags", (false,))?;
+    Ok(array)
 }
 
 /// Python wrapper around an SPLINTHER neutronics simulation.
@@ -153,16 +161,23 @@ impl PySimulationResult {
         // never mutated or reallocated after construction. The Python result
         // object is set as the NumPy base so it keeps the buffer alive.
         let array = unsafe { PyArray1::borrow_from_array(field, this.clone().into_any()) };
-        Ok(array)
+        readonly_view(array)
     }
 
-    /// Zero-copy NumPy view over per-batch Shannon entropy values.
+    /// Read-only zero-copy NumPy view over per-batch Shannon entropy values.
     #[getter]
-    #[allow(clippy::needless_lifetimes, clippy::needless_pass_by_value)]
-    fn shannon_entropy(this: Bound<'_, Self>) -> Bound<'_, PyArray1<f64>> {
+    #[allow(
+        clippy::needless_lifetimes,
+        clippy::needless_pass_by_value,
+        clippy::elidable_lifetime_names
+    )]
+    fn shannon_entropy<'py>(this: Bound<'py, Self>) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let borrowed = this.borrow();
-        // SAFETY: entropy is owned by this object and never reallocated.
-        unsafe { PyArray1::borrow_from_array(&borrowed.entropy, this.clone().into_any()) }
+        // SAFETY: entropy is owned by this object and never mutated; the view
+        // is immediately marked non-writeable and keeps this object alive.
+        let array =
+            unsafe { PyArray1::borrow_from_array(&borrowed.entropy, this.clone().into_any()) };
+        readonly_view(array)
     }
 
     /// Zero-copy NumPy view over a named adjoint sensitivity/GPT field.
@@ -271,13 +286,20 @@ impl PyTransientHistory {
 
 #[pymethods]
 impl PyTransientHistory {
-    /// Time samples in seconds (zero-copy NumPy view).
+    /// Time samples in seconds (read-only zero-copy NumPy view).
     #[getter]
-    #[allow(clippy::needless_lifetimes, clippy::needless_pass_by_value)]
-    fn times_sec(this: Bound<'_, Self>) -> Bound<'_, PyArray1<f64>> {
+    #[allow(
+        clippy::needless_lifetimes,
+        clippy::needless_pass_by_value,
+        clippy::elidable_lifetime_names
+    )]
+    fn times_sec<'py>(this: Bound<'py, Self>) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let borrowed = this.borrow();
-        // SAFETY: times is owned by this object and never reallocated.
-        unsafe { PyArray1::borrow_from_array(&borrowed.times, this.clone().into_any()) }
+        // SAFETY: times is owned by this object and never mutated; the view
+        // is immediately marked non-writeable and keeps this object alive.
+        let array =
+            unsafe { PyArray1::borrow_from_array(&borrowed.times, this.clone().into_any()) };
+        readonly_view(array)
     }
 
     /// Zero-copy NumPy view of a named scalar time series.
@@ -292,9 +314,10 @@ impl PyTransientHistory {
                 "unknown transient series `{name}`"
             )));
         };
-        // SAFETY: series data is owned by this object and never reallocated.
+        // SAFETY: series data is owned by this object and never mutated; the
+        // view is immediately marked non-writeable and keeps this object alive.
         let array = unsafe { PyArray1::borrow_from_array(series, this.clone().into_any()) };
-        Ok(array)
+        readonly_view(array)
     }
 }
 
@@ -411,29 +434,64 @@ struct DLManagedTensor {
     deleter: Option<unsafe extern "C" fn(*mut DLManagedTensor)>,
 }
 
-struct DlpackMeta {
+/// Owned DLPack allocation. `DLManagedTensor` is the first `#[repr(C)]` field
+/// so a `*mut DLManagedTensor` can be reconstructed as `Box<DlpackOwner>` by
+/// the deleter. The `Arc<Array1<f64>>` keeps the data buffer alive even after
+/// the originating Python `FieldTensor` is dropped.
+#[repr(C)]
+struct DlpackOwner {
+    managed: DLManagedTensor,
     shape: [i64; 1],
     strides: [i64; 1],
+    data: Arc<Array1<f64>>,
 }
 
-struct DlpackHandle {
-    managed: Box<DLManagedTensor>,
-    _meta: Box<DlpackMeta>,
+unsafe extern "C" fn dlpack_deleter(ptr: *mut DLManagedTensor) {
+    if ptr.is_null() {
+        return;
+    }
+    // SAFETY: `ptr` was produced by `Box::into_raw(Box<DlpackOwner>)` in
+    // `__dlpack__` and DLPack guarantees the deleter is invoked exactly once.
+    unsafe {
+        drop(Box::from_raw(ptr.cast::<DlpackOwner>()));
+    }
 }
 
-/// Zero-copy CPU float64 tensor owning a Rust `Box<[f64]>` and exposing the
-/// Python DLPack protocol (`__dlpack__`, `__dlpack_device__`).
-#[pyclass(name = "FieldTensor", unsendable)]
+unsafe extern "C" fn dlpack_capsule_destructor(capsule: *mut pyo3::ffi::PyObject) {
+    if capsule.is_null() {
+        return;
+    }
+    // SAFETY: The capsule is supplied by CPython; `PyCapsule_IsValid` checks
+    // whether an unconsumed "dltensor" capsule still owns the managed tensor.
+    // If a consumer renamed it to "used_dltensor", ownership already passed to
+    // that consumer and we must not free it here.
+    unsafe {
+        if pyo3::ffi::PyCapsule_IsValid(capsule, c"dltensor".as_ptr()) != 0 {
+            let ptr = pyo3::ffi::PyCapsule_GetPointer(capsule, c"dltensor".as_ptr())
+                .cast::<DLManagedTensor>();
+            if !ptr.is_null() {
+                if let Some(deleter) = (*ptr).deleter {
+                    deleter(ptr);
+                }
+            }
+        }
+    }
+}
+
+/// Zero-copy CPU float64 tensor backed by a reference-counted Rust
+/// `Array1<f64>` and exposing the Python DLPack protocol (`__dlpack__`,
+/// `__dlpack_device__`). Each `__dlpack__` capsule owns an independent
+/// `DLManagedTensor` plus an `Arc` clone of the buffer, so consuming it after
+/// the Python wrapper is dropped remains memory-safe.
+#[pyclass(name = "FieldTensor")]
 pub struct PyFieldTensor {
-    data: Box<[f64]>,
-    handle: RefCell<Option<Box<DlpackHandle>>>,
+    data: Arc<Array1<f64>>,
 }
 
 impl std::fmt::Debug for PyFieldTensor {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FieldTensor")
             .field("len", &self.data.len())
-            .field("handle_initialized", &self.handle.borrow().is_some())
             .finish()
     }
 }
@@ -444,8 +502,7 @@ impl PyFieldTensor {
     #[new]
     fn new(values: Vec<f64>) -> Self {
         Self {
-            data: values.into_boxed_slice(),
-            handle: RefCell::new(None),
+            data: Arc::new(Array1::from(values)),
         }
     }
 
@@ -464,12 +521,21 @@ impl PyFieldTensor {
         vec![self.data.len()]
     }
 
-    /// Return a read-only NumPy view over the Rust buffer (zero copy).
-    fn to_numpy<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
-        // SAFETY: The NumPy view borrows the buffer only for the lifetime of
-        // this Python wrapper and never outlives the owning PyFieldTensor.
-        let slice = unsafe { std::slice::from_raw_parts(self.data.as_ptr(), self.data.len()) };
-        PyArray1::from_slice(py, slice)
+    /// Return a read-only zero-copy NumPy view over the Rust buffer. The NumPy
+    /// array keeps this `FieldTensor` alive as its base object and is marked
+    /// non-writeable so Python cannot mutate the Rust-owned immutable data.
+    #[allow(
+        clippy::needless_lifetimes,
+        clippy::needless_pass_by_value,
+        clippy::elidable_lifetime_names
+    )]
+    fn to_numpy<'py>(this: Bound<'py, Self>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let borrowed = this.borrow();
+        // SAFETY: `data` is an immutable `Arc<Array1<f64>>` for this object's
+        // lifetime and never reallocated; `this` is installed as NumPy base,
+        // and `readonly_view` clears NPY_ARRAY_WRITEABLE before returning.
+        let array = unsafe { PyArray1::borrow_from_array(&borrowed.data, this.clone().into_any()) };
+        readonly_view(array)
     }
 
     /// DLPack device tuple `(kDLCPU=1, device_id=0)`.
@@ -478,7 +544,10 @@ impl PyFieldTensor {
         (1, 0)
     }
 
-    /// Return a DLPack capsule referencing the Rust buffer with zero copies.
+    /// Return an owning DLPack capsule referencing the Rust buffer with zero
+    /// copies. Each call allocates an independent managed tensor that retains
+    /// an `Arc` clone of the backing buffer until the consumer calls the
+    /// deleter or the unconsumed capsule is garbage-collected.
     #[pyo3(signature = (stream=None))]
     fn __dlpack__<'py>(
         &self,
@@ -486,17 +555,12 @@ impl PyFieldTensor {
         stream: Option<&Bound<'py, PyAny>>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let _ = stream;
-        let mut guard = self.handle.borrow_mut();
-        if guard.is_none() {
-            let meta = Box::new(DlpackMeta {
-                shape: [i64::try_from(self.data.len()).unwrap_or(i64::MAX)],
-                strides: [1],
-            });
-            let shape_ptr = meta.shape.as_ptr().cast_mut();
-            let strides_ptr = meta.strides.as_ptr().cast_mut();
-            let managed = Box::new(DLManagedTensor {
+        let len = i64::try_from(self.data.len()).unwrap_or(i64::MAX);
+        let data_ptr = self.data.as_ptr().cast_mut().cast::<std::ffi::c_void>();
+        let mut owner = Box::new(DlpackOwner {
+            managed: DLManagedTensor {
                 dl_tensor: DLTensor {
-                    data: self.data.as_ptr().cast_mut().cast::<std::ffi::c_void>(),
+                    data: data_ptr,
                     device: DlDevice {
                         device_type: 1,
                         device_id: 0,
@@ -507,27 +571,35 @@ impl PyFieldTensor {
                         bits: 64,
                         lanes: 1,
                     },
-                    shape: shape_ptr,
-                    strides: strides_ptr,
+                    shape: std::ptr::null_mut(),
+                    strides: std::ptr::null_mut(),
                     byte_offset: 0,
                 },
                 manager_ctx: std::ptr::null_mut(),
-                deleter: None,
-            });
-            *guard = Some(Box::new(DlpackHandle {
-                managed,
-                _meta: meta,
-            }));
-        }
-        let ptr: *mut std::ffi::c_void = guard.as_ref().map_or(std::ptr::null_mut(), |h| {
-            std::ptr::from_ref(h.managed.as_ref()).cast_mut().cast()
+                deleter: Some(dlpack_deleter),
+            },
+            shape: [len],
+            strides: [1],
+            data: Arc::clone(&self.data),
         });
-        drop(guard);
-        // SAFETY: `ptr` remains valid while the PyFieldTensor is alive; the
-        // capsule is non-owning (deleter = None) and only exposes the address.
+        let shape_ptr = owner.shape.as_mut_ptr();
+        let strides_ptr = owner.strides.as_mut_ptr();
+        let owner_ptr: *mut DlpackOwner = std::ptr::from_mut(owner.as_mut());
+        owner.managed.dl_tensor.shape = shape_ptr;
+        owner.managed.dl_tensor.strides = strides_ptr;
+        owner.managed.manager_ctx = owner_ptr.cast();
+        let managed_ptr = owner_ptr.cast::<DLManagedTensor>();
+        let _ = Box::into_raw(owner);
+        // SAFETY: The capsule takes ownership of the heap `DLManagedTensor`;
+        // its destructor releases it only if still unconsumed.
         unsafe {
-            let capsule = pyo3::ffi::PyCapsule_New(ptr, c"dltensor".as_ptr(), None);
+            let capsule = pyo3::ffi::PyCapsule_New(
+                managed_ptr.cast::<std::ffi::c_void>(),
+                c"dltensor".as_ptr(),
+                Some(dlpack_capsule_destructor),
+            );
             if capsule.is_null() {
+                dlpack_deleter(managed_ptr);
                 return Err(PyRuntimeError::new_err("failed to allocate DLPack capsule"));
             }
             Ok(Bound::from_owned_ptr(py, capsule))

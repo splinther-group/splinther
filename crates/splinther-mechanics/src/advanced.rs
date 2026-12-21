@@ -6,6 +6,15 @@
 //! \frac{\partial\rho}{\partial T_{\text{grid}}} = -S_\rho\,\alpha_{\text{th}},$$
 //! where $S_\rho$ is the positive pcm sensitivity to radial core strain and
 //! $\alpha_{\text{th}}$ is the grid-plate thermal expansion coefficient.
+//!
+//! # References
+//! * S. K. Cheng and N. E. Todreas, *Nucl. Eng. Des.* 92 (1986) 227–241
+//!   (wire-wrapped duct/assembly geometry context, simplified bow model).
+//! * J. E. Cahalan et al., *Advanced Fast Reactor Core Design* / ABTR
+//!   core-flowering passive feedback literature (representative perturbation
+//!   model used here, not a validated flux-coupled calculation).
+//! * R. D. Cook et al., *Concepts and Applications of Finite Element Analysis*
+//!   (4th ed., Wiley, 2002), beam bending and thermal-expansion relations.
 
 use glam::DVec3;
 use splinther_geom::deform::{apply_displacements, verify_positive_jacobians};
@@ -48,15 +57,17 @@ impl Default for HexDuctBowing {
 
 impl HexDuctBowing {
     /// Free thermal bowing deflection at mid-height in metres using
-    /// $\delta = \alpha \nabla T\, H^2 / 8$.
+    /// $\delta = \alpha \nabla T\, H^2 / 8$ for duct height $H$ (m),
+    /// thermal expansion $\alpha$ (1/K), and transverse temperature gradient
+    /// $\nabla T$ (K/m).
     #[must_use]
     pub fn free_bow_m(&self) -> f64 {
         let height_m = self.height_cm * 0.01;
         self.thermal_expansion_per_k * self.transverse_gradient_k_per_m * height_m * height_m / 8.0
     }
 
-    /// Equivalent transverse contact stiffness in N/m from cantilever bending
-    /// $k = 384 E I / H^3$ (clamped-clamped mid-span stiffness factor).
+    /// Equivalent transverse contact stiffness in N/m from clamped-clamped
+    /// mid-span bending $k = 384 E I / H^3$ (E in Pa, I in m^4, H in m).
     #[must_use]
     pub fn contact_stiffness_n_per_m(&self) -> f64 {
         let height_m = self.height_cm * 0.01;
@@ -229,8 +240,9 @@ impl CoreFloweringModel {
     }
 }
 
-/// Evaluate radial bowing displacement in centimetres for an assembly placed at
-/// radius `radius_cm` with prescribed free bow angle `bow_m`.
+/// Evaluate radial bowing displacement in centimetres (returns a 3D vector in
+/// cm) for an assembly placed at radius `radius_cm` with prescribed free bow
+/// `bow_m` in metres (converted to cm internally).
 #[must_use]
 pub fn radial_bow_vector(radius_cm: f64, bow_m: f64) -> DVec3 {
     let r = radius_cm.max(1e-30);

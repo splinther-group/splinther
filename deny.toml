@@ -22,9 +22,6 @@ allow = [
     "ISC",
     "Zlib",
     "Unicode-3.0",
-    "Unicode-DFS-2016",
-    "CDLA-Permissive-2.0",
-    "BSL-1.0",
     "CC0-1.0",
     # HDF5's BSD-style permissive license, brought in by the bundled
     # hdf5-metno-src build of HDF5 (compatible with MPL-2.0).

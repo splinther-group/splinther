@@ -2,8 +2,9 @@
 block-adjoint engine.
 
 Requires PyTorch (`pip install torch`). The custom autograd Function returns a
-scalar coupled objective; backward calls the exact Rust adjoint gradient and
-keeps all tensor transfers CPU zero-copy/DLPack-compatible.
+scalar coupled objective; backward calls the exact Rust adjoint gradient.
+This adapter transfers the parameter vector through host Python lists (copies);
+true zero-copy DLPack tensors are exposed separately by `FieldTensor`.
 """
 
 from __future__ import annotations

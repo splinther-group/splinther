@@ -387,7 +387,9 @@ fn main() -> Result<()> {
             } else {
                 None
             };
-            println!("SPLINTHER generative topology optimization: PASS");
+            println!(
+                "SPLINTHER generative topology optimization reduced surrogate: PASS (not full 3D/GPU-validated)"
+            );
             println!(
                 "  baseline peak fuel temp = {:.2} K, optimized = {:.2} K, reduction = {:.2} K",
                 report.baseline_peak_temp_k,
@@ -413,8 +415,10 @@ fn main() -> Result<()> {
             if let Some(path) = mirror {
                 println!("  CAD mirror = {}", path.display());
             }
-            if report.temperature_reduction_k < 50.0 || !report.feasible {
-                bail!("generative benchmark did not meet the >=50 K reduction / feasibility gate");
+            if report.temperature_reduction_k < 50.0 || !report.feasible || !report.stl_watertight {
+                bail!(
+                    "generative benchmark did not meet the >=50 K reduction / feasibility / watertight-STL gate"
+                );
             }
             Ok(())
         }
@@ -456,7 +460,7 @@ fn main() -> Result<()> {
         Some(Commands::Pbmr { input }) => {
             let report = pbmr_command(&input)
                 .with_context(|| format!("pbmr failed for {}", input.display()))?;
-            println!("SPLINTHER PBMR equilibrium: PASS");
+            println!("SPLINTHER PBMR equilibrium reduced surrogate: PASS (not NEA-validated)");
             println!(
                 "  k_eff = {:.5} (reference {:.5}, delta = {:.1} pcm)",
                 report.k_eff, report.reference_k_eff, report.delta_pcm
@@ -473,7 +477,7 @@ fn main() -> Result<()> {
         Some(Commands::Msr { input }) => {
             let report = msr_command(&input)
                 .with_context(|| format!("msr failed for {}", input.display()))?;
-            println!("SPLINTHER MSR precursor drift: PASS");
+            println!("SPLINTHER MSR precursor drift reduced surrogate: PASS (not CNRS-validated)");
             println!(
                 "  slow drift = {:.2} pcm, fast drift = {:.2} pcm",
                 report.slow_drift_pcm, report.fast_drift_pcm
@@ -487,7 +491,9 @@ fn main() -> Result<()> {
         Some(Commands::Sfr { input }) => {
             let report = sfr_command(&input)
                 .with_context(|| format!("sfr failed for {}", input.display()))?;
-            println!("SPLINTHER SFR core flowering: PASS");
+            println!(
+                "SPLINTHER SFR core flowering reduced surrogate: PASS (not reference-validated)"
+            );
             println!(
                 "  d rho/dT_grid = {:.6} pcm/K (FD rel err = {:.2e}), rho_flower = {:.2} pcm",
                 report.reactivity_coefficient_pcm_per_k,
@@ -497,6 +503,10 @@ fn main() -> Result<()> {
             println!(
                 "  duct bow = {:.3} mm, metallic pin gas pressure = {:.4} MPa, Na k = {:.2} W/m K",
                 report.duct_bow_mm, report.fuel_gas_pressure_mpa, report.sodium_conductivity_w_m_k
+            );
+            println!(
+                "  representative correlations: Mikityuk Nu = {:.2}, Cheng-Todreas f = {:.4}",
+                report.mikityuk_nusselt, report.cheng_todreas_friction
             );
             Ok(())
         }

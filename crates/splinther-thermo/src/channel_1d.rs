@@ -160,14 +160,13 @@ pub fn nusselt_number(
     let re = reynolds.max(1.0);
     let pr = prandtl.max(0.01);
     let nu_laminar = 3.66;
-    let mut nu_turbulent = nu_laminar;
-    if re > 3000.0 {
-        let f = friction.max(1e-6);
-        let numerator = (f / 8.0) * (re - 1000.0) * pr;
-        let denominator = 1.0 + 12.7 * (f / 8.0).sqrt() * (pr.powf(2.0 / 3.0) - 1.0);
-        let entrance = 1.0 + (diameter_m / length_m.max(1e-9)).powf(2.0 / 3.0);
-        nu_turbulent = (numerator / denominator * entrance).clamp(3.66, 1.0e5);
-    }
+    // Evaluate the Gnielinski turbulent branch for every Re so the branch is
+    // continuous across the transition window (clamped at the laminar floor).
+    let f = friction.max(1e-6);
+    let numerator = (f / 8.0) * (re - 1000.0) * pr;
+    let denominator = 1.0 + 12.7 * (f / 8.0).sqrt() * (pr.powf(2.0 / 3.0) - 1.0);
+    let entrance = 1.0 + (diameter_m / length_m.max(1e-9)).powf(2.0 / 3.0);
+    let nu_turbulent = (numerator / denominator * entrance).clamp(3.66, 1.0e5);
     if re <= 2300.0 {
         nu_laminar
     } else if re >= 4000.0 {
@@ -454,6 +453,28 @@ mod tests {
         let nu_turb = nusselt_number(4001.0, 0.7, friction_factor(4001.0, 1e-4), 0.01, 0.1);
         assert!((nu_lam - 3.66).abs() < 1e-12);
         assert!(nu_mid >= nu_lam && nu_turb > nu_lam);
+        // Continuity and C1 blending across the old Re=3000 branch switch.
+        for re in [2300.0, 3000.0, 4000.0] {
+            let f0 = friction_factor(re, 1e-4);
+            let left = nusselt_number(re - 1e-5, 0.7, f0, 0.01, 0.1);
+            let mid = nusselt_number(re, 0.7, f0, 0.01, 0.1);
+            let right = nusselt_number(re + 1e-5, 0.7, f0, 0.01, 0.1);
+            assert!(
+                (left - mid).abs() < 1e-5,
+                "discontinuity at Re={re}: {left} {mid}"
+            );
+            assert!(
+                (right - mid).abs() < 1e-5,
+                "discontinuity at Re={re}: {mid} {right}"
+            );
+            let slope_left = (mid - nusselt_number(re - 2e-5, 0.7, f0, 0.01, 0.1)) / 2e-5;
+            let slope_right = (nusselt_number(re + 2e-5, 0.7, f0, 0.01, 0.1) - mid) / 2e-5;
+            let scale = slope_left.abs().max(slope_right.abs()).max(1.0);
+            assert!(
+                (slope_left - slope_right).abs() / scale < 1e-2,
+                "slope jump at Re={re}: {slope_left} vs {slope_right}"
+            );
+        }
     }
 
     #[test]

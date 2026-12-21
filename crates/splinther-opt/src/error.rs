@@ -15,9 +15,6 @@ pub enum OptError {
     /// Underlying core error.
     #[error(transparent)]
     Core(#[from] splinther_core::CoreError),
-    /// Underlying coupling error.
-    #[error(transparent)]
-    Coupling(#[from] splinther_coupling::CouplingError),
     /// Underlying geometry error.
     #[error(transparent)]
     Geom(#[from] splinther_geom::GeomError),

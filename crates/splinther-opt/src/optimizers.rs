@@ -5,6 +5,13 @@
 //! asymptote interval tracks the design range and limits per-iteration motion).
 //! It is a lightweight pure-Rust alternative to Svanberg's full GCMMA dual
 //! solver; it is validated on constrained analytical optimization problems.
+//!
+//! # References
+//! * K. Svanberg, *Int. J. Numer. Meth. Eng.* 24 (1987) 359–373 (method of
+//!   moving asymptotes; this crate implements a simplified projected-gradient
+//!   variant).
+//! * M. R. Hestenes, *Math. Anal. Appl.* 189 (1969) and M. Fortin and R.
+//!   Glowinski, *Augmented Lagrangian Methods* (North-Holland, 1983).
 
 use crate::error::{OptError, Result};
 

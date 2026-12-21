@@ -637,30 +637,32 @@ mod tests {
     #[test]
     fn structural_adjoint_matches_finite_difference_load_gradient() {
         let mesh =
-            structured_hex_mesh([0.0; 3], [100.0; 3], [2, 2, 2]).unwrap_or_else(|e| panic!("{e}"));
+            structured_hex_mesh([0.0; 3], [100.0; 3], [3, 3, 3]).unwrap_or_else(|e| panic!("{e}"));
         let material = ElasticMaterial::default();
         let system = ElasticSystem::from_mesh(mesh, material).unwrap_or_else(|e| panic!("{e}"));
         let dirichlet = |_x: DVec3| [0.0; 3];
         let thermal = |_x: DVec3| 0.0;
-        let (_base_load, _fixed) = system
-            .assemble_loads(|_| [0.0; 3], thermal, dirichlet)
-            .unwrap_or_else(|e| panic!("{e}"));
-        // Interior node (only free nodes exist in 2x2x2 mesh? all nodes on boundary;
-        // use central 3x3x3 mesh instead).
-        let mesh =
-            structured_hex_mesh([0.0; 3], [100.0; 3], [3, 3, 3]).unwrap_or_else(|e| panic!("{e}"));
-        let system = ElasticSystem::from_mesh(mesh, material).unwrap_or_else(|e| panic!("{e}"));
         let (_, fixed) = system
             .assemble_loads(|_| [0.0; 3], thermal, dirichlet)
             .unwrap_or_else(|e| panic!("{e}"));
-        // Node at grid index (1,1,1) is interior.
-        let interior_node = 21;
-        let dof = interior_node * 3;
+        let mut constrained = vec![false; system.dofs];
+        for &node in &system.boundary_nodes {
+            constrained[node * 3] = true;
+            constrained[node * 3 + 1] = true;
+            constrained[node * 3 + 2] = true;
+        }
+        let free_dofs: Vec<usize> = (0..system.dofs).filter(|&d| !constrained[d]).collect();
+        assert!(
+            free_dofs.len() >= 20,
+            "need >=20 free DOFs, got {}",
+            free_dofs.len()
+        );
         let mut load = vec![0.0; system.dofs];
-        load[dof] = 1.0;
-        load[dof + 1] = -0.5;
+        for (idx, &dof) in free_dofs.iter().enumerate() {
+            load[dof] = 0.4 + 0.35 * ((idx as f64) * 1.17 + (dof as f64) * 0.31).sin();
+        }
         let base = system
-            .solve(&load, &fixed, 1e-11, 5000)
+            .solve(&load, &fixed, 1e-13, 20_000)
             .unwrap_or_else(|e| panic!("{e}"));
         let p = 4.0;
         let objective = |u: &[f64]| -> f64 {
@@ -670,14 +672,8 @@ mod tests {
                 .sum();
             sum.powf(1.0 / p)
         };
-        let j0 = objective(
-            &base
-                .displacements_m
-                .iter()
-                .flat_map(|u| *u)
-                .collect::<Vec<_>>(),
-        );
         let u_flat: Vec<f64> = base.displacements_m.iter().flat_map(|u| *u).collect();
+        let j0 = objective(&u_flat);
         let mut grad = vec![0.0; system.dofs];
         for node in 0..system.dofs / 3 {
             let ux = u_flat[node * 3];
@@ -692,34 +688,50 @@ mod tests {
             }
         }
         let lambda = system
-            .solve_adjoint(&grad, 1e-11, 5000)
+            .solve_adjoint(&grad, 1e-13, 20_000)
             .unwrap_or_else(|e| panic!("{e}"));
-        let delta = 1e-8;
-        let mut plus = load.clone();
-        let mut minus = load.clone();
-        plus[dof] += delta;
-        minus[dof] -= delta;
-        let up = system
-            .solve(&plus, &fixed, 1e-11, 5000)
-            .unwrap_or_else(|e| panic!("{e}"));
-        let um = system
-            .solve(&minus, &fixed, 1e-11, 5000)
-            .unwrap_or_else(|e| panic!("{e}"));
-        let jp = objective(
-            &up.displacements_m
-                .iter()
-                .flat_map(|u| *u)
-                .collect::<Vec<_>>(),
-        );
-        let jm = objective(
-            &um.displacements_m
-                .iter()
-                .flat_map(|u| *u)
-                .collect::<Vec<_>>(),
-        );
-        let fd = (jp - jm) / (2.0 * delta);
-        let adjoint = lambda[dof];
-        let rel = (fd - adjoint).abs() / fd.abs().max(1e-12);
-        assert!(rel < 1e-6, "fd {fd} adjoint {adjoint} rel {rel}");
+        // Deterministic Fisher-Yates shuffle of free DOFs to sample 20 design
+        // variables without replacement.
+        let mut sample = free_dofs.clone();
+        let mut state = 0xD1B5_4A32_D192_ED03_u64;
+        for i in (1..sample.len()).rev() {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let j = (state as usize) % (i + 1);
+            sample.swap(i, j);
+        }
+        let delta = 1e-6;
+        let mut max_rel = 0.0_f64;
+        for &dof in sample.iter().take(20) {
+            let mut plus = load.clone();
+            let mut minus = load.clone();
+            plus[dof] += delta;
+            minus[dof] -= delta;
+            let up = system
+                .solve(&plus, &fixed, 1e-13, 20_000)
+                .unwrap_or_else(|e| panic!("{e}"));
+            let um = system
+                .solve(&minus, &fixed, 1e-13, 20_000)
+                .unwrap_or_else(|e| panic!("{e}"));
+            let jp = objective(
+                &up.displacements_m
+                    .iter()
+                    .flat_map(|u| *u)
+                    .collect::<Vec<_>>(),
+            );
+            let jm = objective(
+                &um.displacements_m
+                    .iter()
+                    .flat_map(|u| *u)
+                    .collect::<Vec<_>>(),
+            );
+            let fd = (jp - jm) / (2.0 * delta);
+            let adjoint = lambda[dof];
+            let rel = (fd - adjoint).abs() / fd.abs().max(1e-12);
+            max_rel = max_rel.max(rel);
+            assert!(rel < 1e-6, "dof {dof}: fd {fd} adjoint {adjoint} rel {rel}");
+        }
+        assert!(max_rel < 1e-6);
     }
 }

@@ -67,7 +67,10 @@
   VTK/HDF5 standard.
 - **JSON Schema is generated from Rust structs**; schema defaults and unknown-
   field handling may not reject every malformed config. Extra TOML keys are
-  generally ignored by serde.
+  generally ignored by serde. `schema/splinther.schema.json` is a runtime-
+  generated artifact (gitignored/not committed), so schema sync is verified by
+  regeneration (`cargo run -p splinther-cli -- schema`) rather than diffing a
+  tracked baseline.
 - **Helium EOS** uses an ideal-gas + constant second-virial correction and
   power-law transport properties; it is a Phase 0 engineering approximation, not
   a high-accuracy NIST/REFPROP implementation. Density at 7 MPa/850 K is checked
@@ -118,8 +121,10 @@
   full OpenMC MGXS tally workflow.
 - **GPT sensitivities assume frozen diffusion coefficients** with respect to
   cross-section perturbations; tests compare this convention to finite
-  differences, not coupled D perturbation. Adjoint/forward tests pass for tested
-  small systems, not full-core scale.
+  differences, not coupled D perturbation. The FD verification now covers 20
+  pseudo-random cell/group absorption and nu-fission variables to `<1e-5`, but
+  only on the small deterministic test system, not full-core scale. Monte Carlo
+  analytical benchmark bands use fixed seeds and 3σ tolerances.
 - **TRISO packing** is a deterministic hybrid: RSA attempt budget is capped and
   falls back to an FCC close-packed candidate subset for high packing fractions.
   The 35% no-overlap test is a small-container test, not a guarantee for
@@ -152,9 +157,12 @@
   ILU/BiCGSTAB as envisioned; high-aspect/ill-conditioned meshes are only smoke-
   tested.
 - **Channel solver is a 1D steady march** with simplified friction/Nusselt
-  correlations and laminar/turbulent blending; flow split uses nested bisection
-  and is not coupled into a transient compressible network. Gravitational/
-  acceleration terms are approximate.
+  correlations and continuous laminar/turbulent blending (Nusselt branch is
+  evaluated continuously and C1-blended across Re≈2300–4000 with transition
+  continuity/slope tests); flow split uses nested bisection and is not coupled
+  into a transient compressible network. Gravitational/acceleration terms are
+  approximate. The constant-conductivity analytical conduction test uses a 3D
+  uniform-source box sine series, not a per-face 1D slab boundary condition.
 - **RCCS/radiation models are gray two-surface/simple flux formulas**, not full
   view-factor enclosures or participating-media radiation.
 - **Porous-media mode is a lumped/1D analytic coupling**, not a full 3D
@@ -210,9 +218,9 @@
   thermo-elastic" MMS test is a smooth manufactured thermal field on a
   structured cube.
 - **Structural adjoint verification** is done for a displacement p-norm objective
-  with respect to nodal loads on a small mesh; the stress-based peak objective
-  and stiffness/geometry sensitivities remain hooks/follow-ups rather than
-  validated production gradients.
+  with respect to 20 pseudo-random free nodal-load DOFs on a small 3×3×3 mesh to
+  `<1e-6`; the stress-based peak objective and stiffness/geometry sensitivities
+  remain hooks/follow-ups rather than validated production gradients.
 - **Graphite irradiation laws are representative correlations**, not licensed
   material data; Maxwell creep test validates the exponential relaxation
   identity, not full irradiation creep + primary/secondary history coupled to
@@ -327,22 +335,31 @@
   It meets the ≥50 K peak-temperature reduction and constraint gates in that
   surrogate model; it is **not** a full 3D prismatic HTGR fuel block and does
   **not** run an independent GPU continuous-energy Monte Carlo + conjugate T/H
-  verification. The Heaviside continuation schedule is accepted but the reduced
-  benchmark caps at mid-schedule beta for CPU runtime; the `verify-design` CLI
-  gate requires a caller-supplied `--mc-keff` and otherwise reports SKIPPED.
+  verification. The Heaviside continuation schedule is validated and the reduced
+  benchmark runs the explicit middle schedule entry (default beta=4) capped for
+  CPU runtime; upper continuation stages remain deferred. Unsupported
+  algorithm/parameterization/objective/constraint configs now return explicit
+  errors rather than being ignored, stress uses its configured p-norm, and CLI
+  states are reduced-surrogate PASS labels (not external validation). The
+  `verify-design` gate uses the same shared exported iso-surface mesh as
+  `optimize`/`export-cad` and requires a caller-supplied `--mc-keff`; otherwise
+  it reports SKIPPED.
 - **`verify.rs` workflow** implements the discrepancy gate logic (pcm tolerance
   and watertight-STL requirement) and CLI exposure, but no actual GPU MC run is
   launched by the CLI; the trust-region MGXS retally loop is not implemented.
-- **DLPack bridge is CPU float64 only.** `FieldTensor` exposes `__dlpack__` and
-  `__dlpack_device__` with a non-owning capsule over a Rust `Box<[f64]>`; local
-  pytest verifies pointer identity via ctypes. There is no GPU/VRAM DLPack
-  device export, no stream synchronization semantics, and capsule ownership
-  transfer/consumer deleter lifecycle is simplified. The optional
-  `splinther.torch` / `splinther.jax` wrappers could not pass
-  `torch.autograd.gradcheck` or JAX checks in this environment because PyTorch
-  and JAX are not installed; tests skip/expect ImportError and verify the Rust
-  coupled-adjoint gradient by finite differences instead. Actual Torch/JAX
-  zero-copy tensor integration remains environment-gated.
+- **DLPack bridge is CPU float64 only.** `FieldTensor` owns a reference-counted
+  `Arc<Array1<f64>>`; each `__dlpack__` capsule now allocates an independent
+  owned `DLManagedTensor` with a real deleter and capsule destructor retaining
+  the buffer until consumed/released. `to_numpy` returns a true zero-copy NumPy
+  view based on the tensor. Pytest verifies pointer identity, repeated capsule
+  independence, and buffer validity after dropping the Python owner and heap
+  churn. There is still no GPU/VRAM DLPack device export or stream
+  synchronization semantics. The optional `splinther.torch` / `splinther.jax`
+  wrappers transfer scalar objective/gradient parameters through host Python
+  lists (copies), not DLPack, and could not pass `torch.autograd.gradcheck` or
+  JAX checks in this environment because PyTorch and JAX are not installed;
+  tests expect ImportError and verify the Rust coupled-adjoint gradient across
+  20 variables to `<1e-5`.
 - **POD-ROM is small dense snapshot Gram/Jacobi SVD**, not large-scale
   HDF5-streamed SVD or an active-learning GNN/FNO surrogate trainer. No adaptive
   high-fidelity fallback/uncertainty threshold policy is wired yet.
@@ -367,6 +384,10 @@
   Metallic fuel pin conduction/pressure/FCMI are 1D/analytic correlations;
   Schad/Subbotin/Mikityuk and Cheng-Todreas implementations are simplified
   representative formulas, not verified full-range qualification fits.
+- **Dense small-matrix layout:** the reduced coupled-adjoint Jacobians and POD
+  mode storage use nested `Vec<Vec<f64>>`, and `SurfaceMesh` uses AoS
+  vertex/triangle arrays; acceptable for small verification/CAD meshes but not
+  yet flattened SoA GPU buffers.
 - **GUI v1.0 is headless state/helpers** (topology frame stream, iso-mesh/STL
   export, Pareto front filtering, Markdown report) covered by unit tests; it is
   not yet a fully interactive 3D morphing design-studio rendering or
@@ -382,6 +403,13 @@
   feature is a marker), and documented the current DLPack unsafe exception and
   hardware-fallback features. These docs now point to this file as the
   limitations source of truth.
+- **Subagent roster installed:** `.opencode/agents/{compiler-sentinel,
+  debugger-diagnostician, physics-verifier, arch-reviewer, maintainer-janitor}.md`
+  encode the SUBAGENTS.md roles/permissions. Audit fixes in this change addressed
+  the DLPack UAF, shared verification mesh, beta/config/panic CLI bugs, Nusselt
+  C1 continuity, 20-variable GPT/structural adjoint FD gates, analytical box
+  conduction series, 3σ MC bands, CLI surrogate labels, workspace manifest
+  warnings, and new physics rustdoc references.
 
 ## What Would Be Needed Before Real Use
 
@@ -423,3 +451,15 @@
   PBMR/MSR/SFR models, headless GUI studio, and AGENTS/CONTRIBUTING consistency
   fixes; independently validated GPU MC/MC-γ, Torch/JAX, NEA PBMR-400, MSRE/CNRS,
   and SFR perturbation-theory benchmarks remain unrun/deferred.
+- **2026-12-21 (Subagent compile/debug audit):** Installed five OpenCode
+  subagent definitions per `SUBAGENTS.md`; compiler-sentinel passed all build/
+  lint/doc/feature/license gates. Fixed subagent-reported blockers/warnings:
+  owned DLPack capsule lifetime/UAF and true zero-copy NumPy view; shared
+  optimize/verify/export iso-surface mesh; middle beta schedule; explicit
+  rejection of unsupported optimization configs; panic-free optimizer error
+  propagation/empty-grid checks; `FieldTensor`/Torch doc accuracy; Nusselt
+  Re=3000 C1 continuity; 20-variable `<1e-5` deterministic GPT FD check; 20-DOF
+  structural adjoint FD check; analytical uniform-source box conduction series;
+  3σ MC bounds; qualified CLI surrogate PASS labels; workspace manifest/unused-
+  dependency cleanup; physics rustdoc equations/citations; runtime-only schema
+  documentation. Full-core/GPU/reference benchmark validation remains deferred.

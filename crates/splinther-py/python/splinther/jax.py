@@ -2,7 +2,8 @@
 coupled block-adjoint engine.
 
 Requires JAX (`pip install jax`). Gradients are exact discrete adjoint values
-evaluated by the Rust engine; use float64 x64 mode for tight comparisons.
+evaluated by the Rust engine. Parameter/gradient transfer uses host Python
+lists (copies); use float64 x64 mode for tight comparisons.
 """
 
 from __future__ import annotations

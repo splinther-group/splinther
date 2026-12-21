@@ -7,6 +7,12 @@
 //! stress are smooth algebraic responses. This is a fast deterministic design
 //! benchmark; independent GPU continuous-energy Monte Carlo verification is a
 //! separate gate (see [`crate::verify`]) and is not executed by this model.
+//!
+//! # References
+//! * M. P. Bendsøe and O. Sigmund, *Topology Optimization* (Springer, 2004)
+//!   and K. Svanberg (1987) for SIMP parameterization/optimizer context.
+//! * IAEA TECDOC-1694 / OECD/NEA MHTGR-350 benchmark descriptions for the
+//!   prismatic HTGR operating parameter scales (reduced surrogate only).
 
 use crate::constraints::{CandidateMetrics, DesignLimits, ks_max, overhang_projection, p_norm};
 use crate::error::{OptError, Result};
@@ -143,7 +149,11 @@ impl HtgrBlockBenchmark {
         let mean_rho = rho_bar.iter().sum::<f64>() / n as f64;
         let keff = self.baseline_keff - self.keff_slope * (mean_rho - 0.5);
         let pressure_drop = self.baseline_dp_pa * ratios_coolant.iter().sum::<f64>() / n as f64;
-        let stress = 0.05 * (ks_temp - self.inlet_temp_k).max(0.0);
+        let local_stress: Vec<f64> = temperatures
+            .iter()
+            .map(|&t| 0.05 * (t - self.inlet_temp_k).max(0.0))
+            .collect();
+        let stress = p_norm(&local_stress, self.limits.stress_p_norm);
         Ok(BlockDesign {
             rho_bar,
             rho_printed,

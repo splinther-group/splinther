@@ -1,5 +1,15 @@
 //! Advanced-reactor fuel models: cylindrical metallic U-Pu-Zr pins (FCMI and
 //! fission-gas pressure) and molten-salt online xenon stripping chemistry.
+//!
+//! # References
+//! * G. L. Hofman et al., *Metallurgical Transactions A* 21 (1990) 517–528
+//!   and *J. Nucl. Mater.* 227 (1996) 75–82 (U-Pu-Zr swelling, FCMI context).
+//! * J. R. Lamarsh and A. J. Baratta, *Introduction to Nuclear Engineering*
+//!   (3rd ed., Prentice Hall, 2001) for fission-gas stoichiometry/plenum
+//!   pressure and cylindrical pin conduction.
+//! * J. J. Duderstadt and L. J. Hamilton, *Nuclear Reactor Analysis* (Wiley,
+//!   1976) and ORNL MSRE xenon/redox stripping literature for iodine-xenon
+//!   precursor kinetics.
 
 use serde::{Deserialize, Serialize};
 use splinther_core::field::FieldKey;
@@ -10,7 +20,8 @@ use crate::error::{FuelError, Result};
 use crate::gas_pressure::RedlichKwong;
 use crate::traits::{FuelCellOutputs, FuelElementModel};
 
-/// Cylindrical metallic fuel pin geometry and operating state.
+/// Cylindrical metallic fuel pin geometry in centimetres, thermal properties
+/// in W/(m² K) / W/(m K), burnup in atom percent, and temperature in K.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MetallicFuelPin {
     /// Fuel pellet radius in cm.
@@ -68,8 +79,11 @@ impl MetallicFuelPin {
         Ok(())
     }
 
-    /// Fuel centreline temperature for linear power `linear_power_w_m` and
-    /// coolant bulk temperature `coolant_temp_k`.
+    /// Fuel centreline temperature (K) for linear power `linear_power_w_m`
+    /// (W/m), coolant bulk temperature `coolant_temp_k` (K), and film
+    /// coefficient `coolant_h_w_m2_k` (W/(m² K)) using cylindrical radial
+    /// conduction $T_c=T_s+\frac{q_r r^2}{4k}$ and film/gap temperature drops
+    /// $\Delta T_f=q_r/(2\pi r_c h)$, $\Delta T_g=q_r/(2\pi r_f h_g)$.
     ///
     /// # Errors
     ///
@@ -113,7 +127,9 @@ impl MetallicFuelPin {
         fissions * release * 0.25 / 6.022_140_76e23
     }
 
-    /// Plenum fission-gas pressure in Pa with Redlich-Kwong EOS.
+    /// Plenum fission-gas pressure in Pa with Redlich-Kwong EOS
+    /// $P=\frac{nRT}{V-nb}-\frac{n^2a}{\sqrt{T}V(V+nb)}$ for the mixture
+    /// pseudo-parameters of Xe/Kr/CO fission gas.
     #[must_use]
     pub fn fission_gas_pressure_pa(&self) -> f64 {
         let volume_m3 = std::f64::consts::PI
