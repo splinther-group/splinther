@@ -26,4 +26,8 @@ pub enum GeomError {
     /// A mesh or reader feature is not implemented yet.
     #[error("unsupported geometry feature: {0}")]
     Unsupported(String),
+
+    /// A mesh element became inverted under deformation (`det J <= 0`).
+    #[error("inverted element {0} after mesh deformation")]
+    InvertedElement(usize),
 }

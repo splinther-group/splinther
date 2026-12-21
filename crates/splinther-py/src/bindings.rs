@@ -8,6 +8,8 @@ use numpy::ndarray::Array1;
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyModule;
+use splinther_core::config::ReactorDefinition;
+use splinther_coupling::transient::{TransientRunOptions, run_dlofc_transient, scalar_series};
 use splinther_neutronics::{NeutronicsError, Simulation, SimulationOverrides, SimulationRun};
 
 fn to_py_err(err: NeutronicsError) -> PyErr {
@@ -177,11 +179,131 @@ impl PySimulationResult {
     }
 }
 
+/// Python wrapper for a transient-capable reactor definition.
+#[pyclass(name = "TransientSimulation")]
+pub struct PyTransientSimulation {
+    config: ReactorDefinition,
+}
+
+impl std::fmt::Debug for PyTransientSimulation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PyTransientSimulation")
+            .field("name", &self.config.simulation.name)
+            .finish()
+    }
+}
+
+#[pymethods]
+impl PyTransientSimulation {
+    /// Load a transient simulation from a TOML file.
+    #[staticmethod]
+    fn from_toml(path: &str) -> PyResult<Self> {
+        let text =
+            std::fs::read_to_string(path).map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        let config: ReactorDefinition = toml::from_str(&text)
+            .map_err(|e| PyRuntimeError::new_err(format!("TOML parse error: {e}")))?;
+        Ok(Self { config })
+    }
+
+    /// Run the adaptive DLOFC transient, releasing the GIL.
+    #[pyo3(signature = (checkpoint_every_hr=None))]
+    fn run_transient(
+        &self,
+        py: Python<'_>,
+        checkpoint_every_hr: Option<f64>,
+    ) -> PyResult<PyTransientHistory> {
+        let mut config = self.config.clone();
+        if let Some(hrs) = checkpoint_every_hr {
+            let tr = config.transient.get_or_insert_with(Default::default);
+            tr.checkpoint_interval_sec = (hrs * 3600.0).max(1.0);
+        }
+        let result = py
+            .detach(|| {
+                run_dlofc_transient(
+                    &config,
+                    &TransientRunOptions {
+                        t_end_override_s: None,
+                        checkpoint_dir: None,
+                        resume_from: None,
+                    },
+                )
+            })
+            .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        Ok(PyTransientHistory::from_result(&result.history))
+    }
+}
+
+/// Transient history with zero-copy NumPy scalar series.
+#[pyclass(name = "TransientHistory")]
+pub struct PyTransientHistory {
+    times: Array1<f64>,
+    series: BTreeMap<String, Array1<f64>>,
+}
+
+impl std::fmt::Debug for PyTransientHistory {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PyTransientHistory")
+            .field("samples", &self.times.len())
+            .field("series", &self.series.keys().collect::<Vec<_>>())
+            .finish()
+    }
+}
+
+impl PyTransientHistory {
+    fn from_result(history: &[splinther_coupling::transient::TransientSample]) -> Self {
+        let times = Array1::from(scalar_series(history, "time_sec"));
+        let names = [
+            "peak_fuel_temp_k",
+            "max_triso_failure_fraction",
+            "peak_graphite_tensile_stress_mpa",
+            "decay_heat_w",
+            "cs137_release",
+            "ag110m_release",
+        ];
+        let mut series = BTreeMap::new();
+        for name in names {
+            series.insert(name.to_string(), Array1::from(scalar_series(history, name)));
+        }
+        Self { times, series }
+    }
+}
+
+#[pymethods]
+impl PyTransientHistory {
+    /// Time samples in seconds (zero-copy NumPy view).
+    #[getter]
+    #[allow(clippy::needless_lifetimes, clippy::needless_pass_by_value)]
+    fn times_sec(this: Bound<'_, Self>) -> Bound<'_, PyArray1<f64>> {
+        let borrowed = this.borrow();
+        // SAFETY: times is owned by this object and never reallocated.
+        unsafe { PyArray1::borrow_from_array(&borrowed.times, this.clone().into_any()) }
+    }
+
+    /// Zero-copy NumPy view of a named scalar time series.
+    #[allow(clippy::needless_lifetimes, clippy::needless_pass_by_value)]
+    fn scalar_series<'py>(
+        this: Bound<'py, Self>,
+        name: &str,
+    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let borrowed = this.borrow();
+        let Some(series) = borrowed.series.get(name) else {
+            return Err(PyValueError::new_err(format!(
+                "unknown transient series `{name}`"
+            )));
+        };
+        // SAFETY: series data is owned by this object and never reallocated.
+        let array = unsafe { PyArray1::borrow_from_array(series, this.clone().into_any()) };
+        Ok(array)
+    }
+}
+
 /// Register the Python extension module.
 #[pymodule]
 #[pyo3(name = "splinther_neutronics")]
 fn splinther_neutronics_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PySimulation>()?;
     m.add_class::<PySimulationResult>()?;
+    m.add_class::<PyTransientSimulation>()?;
+    m.add_class::<PyTransientHistory>()?;
     Ok(())
 }

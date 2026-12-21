@@ -31,6 +31,7 @@ pub mod depletion;
 pub mod deterministic;
 pub mod eigenvalue;
 pub mod error;
+pub mod kinetics;
 pub mod mgxs;
 pub mod particle;
 pub mod physics;

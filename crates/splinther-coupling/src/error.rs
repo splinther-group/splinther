@@ -22,3 +22,9 @@ pub enum CouplingError {
     #[error("coupling convergence failure: {0}")]
     Convergence(String),
 }
+
+impl From<hdf5_metno::Error> for CouplingError {
+    fn from(value: hdf5_metno::Error) -> Self {
+        Self::Core(CoreError::Hdf5(value.to_string()))
+    }
+}

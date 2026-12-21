@@ -35,6 +35,15 @@ pub struct ReactorDefinition {
     /// Phase 2 multiphysics coupling configuration.
     #[serde(default)]
     pub coupling: CouplingConfig,
+    /// Phase 3 transient integration configuration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transient: Option<TransientConfig>,
+    /// Phase 3 TRISO fuel performance configuration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fuel: Option<FuelTransientConfig>,
+    /// Phase 3 structural mechanics configuration.
+    #[serde(default)]
+    pub mechanics: MechanicsConfig,
 }
 
 /// Simulation mode selected by the input file.
@@ -50,6 +59,8 @@ pub enum SimulationMode {
     Depletion,
     /// Phase 2 coupled steady-state calculation.
     CoupledSteady,
+    /// Phase 3 coupled transient calculation.
+    CoupledTransient,
 }
 
 /// Global simulation configuration.
@@ -434,6 +445,9 @@ pub struct ThermoConfig {
     /// Whether to solve the discrete thermal adjoint.
     #[serde(default)]
     pub compute_thermal_adjoint: bool,
+    /// Passive RCCS boundary configuration.
+    #[serde(default)]
+    pub rccs: RccsConfig,
 }
 
 fn default_coolant_eos() -> String {
@@ -459,6 +473,301 @@ impl Default for ThermoConfig {
             total_mass_flow_kg_s: default_mass_flow(),
             enable_radiation: true,
             compute_thermal_adjoint: false,
+            rccs: RccsConfig::default(),
+        }
+    }
+}
+
+/// Passive Reactor Cavity Cooling System boundary parameters.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct RccsConfig {
+    /// Enable RCCS heat removal.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// RCCS sink/cavity air temperature in kelvin.
+    #[serde(default = "default_rccs_sink")]
+    pub sink_temp_k: f64,
+    /// Effective radiative emissivity.
+    #[serde(default = "default_rccs_emissivity")]
+    pub effective_emissivity: f64,
+    /// Natural-convection heat transfer coefficient in W/(m^2 K).
+    #[serde(default = "default_rccs_h")]
+    pub convection_h_w_m2k: f64,
+}
+
+const fn default_rccs_sink() -> f64 {
+    313.15
+}
+const fn default_rccs_emissivity() -> f64 {
+    0.8
+}
+const fn default_rccs_h() -> f64 {
+    5.0
+}
+
+impl Default for RccsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            sink_temp_k: default_rccs_sink(),
+            effective_emissivity: default_rccs_emissivity(),
+            convection_h_w_m2k: default_rccs_h(),
+        }
+    }
+}
+
+/// Phase 3 transient timeline configuration.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TransientConfig {
+    /// Start time in seconds.
+    #[serde(default)]
+    pub t_start_sec: f64,
+    /// End time in seconds (default 72 h).
+    #[serde(default = "default_t_end")]
+    pub t_end_sec: f64,
+    /// Checkpoint interval in seconds (default 12 h).
+    #[serde(default = "default_checkpoint_interval")]
+    pub checkpoint_interval_sec: f64,
+    /// Event configuration.
+    #[serde(default)]
+    pub events: TransientEvents,
+}
+
+const fn default_t_end() -> f64 {
+    259_200.0
+}
+const fn default_checkpoint_interval() -> f64 {
+    43_200.0
+}
+
+impl Default for TransientConfig {
+    fn default() -> Self {
+        Self {
+            t_start_sec: 0.0,
+            t_end_sec: default_t_end(),
+            checkpoint_interval_sec: default_checkpoint_interval(),
+            events: TransientEvents::default(),
+        }
+    }
+}
+
+/// DLOFC event schedule.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TransientEvents {
+    /// Scram time in seconds.
+    #[serde(default)]
+    pub scram_time_sec: f64,
+    /// Scram reactivity worth in pcm.
+    #[serde(default = "default_scram_worth")]
+    pub scram_worth_pcm: f64,
+    /// Depressurization start time in seconds.
+    #[serde(default)]
+    pub depressurization_start_sec: f64,
+    /// Depressurization end time in seconds.
+    #[serde(default = "default_depress_end")]
+    pub depressurization_end_sec: f64,
+    /// Final system pressure in MPa.
+    #[serde(default = "default_final_pressure")]
+    pub final_pressure_mpa: f64,
+    /// Blower coastdown time in seconds.
+    #[serde(default = "default_coastdown")]
+    pub blower_coastdown_sec: f64,
+}
+
+const fn default_scram_worth() -> f64 {
+    -8000.0
+}
+const fn default_depress_end() -> f64 {
+    60.0
+}
+const fn default_final_pressure() -> f64 {
+    0.101_325
+}
+const fn default_coastdown() -> f64 {
+    30.0
+}
+
+impl Default for TransientEvents {
+    fn default() -> Self {
+        Self {
+            scram_time_sec: 0.0,
+            scram_worth_pcm: default_scram_worth(),
+            depressurization_start_sec: 0.0,
+            depressurization_end_sec: default_depress_end(),
+            final_pressure_mpa: default_final_pressure(),
+            blower_coastdown_sec: default_coastdown(),
+        }
+    }
+}
+
+/// TRISO fuel transient configuration block (`[fuel.triso]`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TrisoFuelConfig {
+    /// Model identifier.
+    #[serde(default = "default_triso_model")]
+    pub model: String,
+    /// Kernel type (`UCO`/`UO2`).
+    #[serde(default = "default_kernel_type")]
+    pub kernel_type: String,
+    /// Kernel radius in micrometres.
+    #[serde(default = "default_kernel_radius")]
+    pub kernel_radius_um: f64,
+    /// Buffer thickness in micrometres.
+    #[serde(default = "default_buffer_thickness")]
+    pub buffer_thickness_um: f64,
+    /// IPyC thickness in micrometres.
+    #[serde(default = "default_ipyc_thickness")]
+    pub ipyc_thickness_um: f64,
+    /// SiC thickness in micrometres.
+    #[serde(default = "default_sic_thickness")]
+    pub sic_thickness_um: f64,
+    /// OPyC thickness in micrometres.
+    #[serde(default = "default_opyc_thickness")]
+    pub opyc_thickness_um: f64,
+    /// Weibull modulus.
+    #[serde(default = "default_weibull_modulus")]
+    pub weibull_modulus: f64,
+    /// Weibull characteristic strength in MPa.
+    #[serde(default = "default_weibull_strength")]
+    pub weibull_strength_mpa: f64,
+    /// Tracked fission-product nuclides.
+    #[serde(default)]
+    pub track_nuclides: Vec<String>,
+}
+
+fn default_triso_model() -> String {
+    "spherical_5layer".to_string()
+}
+fn default_kernel_type() -> String {
+    "UCO".to_string()
+}
+const fn default_kernel_radius() -> f64 {
+    212.5
+}
+const fn default_buffer_thickness() -> f64 {
+    100.0
+}
+const fn default_ipyc_thickness() -> f64 {
+    40.0
+}
+const fn default_sic_thickness() -> f64 {
+    35.0
+}
+const fn default_opyc_thickness() -> f64 {
+    40.0
+}
+const fn default_weibull_modulus() -> f64 {
+    7.5
+}
+const fn default_weibull_strength() -> f64 {
+    350.0
+}
+
+impl Default for TrisoFuelConfig {
+    fn default() -> Self {
+        Self {
+            model: default_triso_model(),
+            kernel_type: default_kernel_type(),
+            kernel_radius_um: default_kernel_radius(),
+            buffer_thickness_um: default_buffer_thickness(),
+            ipyc_thickness_um: default_ipyc_thickness(),
+            sic_thickness_um: default_sic_thickness(),
+            opyc_thickness_um: default_opyc_thickness(),
+            weibull_modulus: default_weibull_modulus(),
+            weibull_strength_mpa: default_weibull_strength(),
+            track_nuclides: vec![
+                "Cs137".to_string(),
+                "Ag110m".to_string(),
+                "Kr85".to_string(),
+            ],
+        }
+    }
+}
+
+/// Root `[fuel.triso]` wrapper.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FuelTransientConfig {
+    /// TRISO model parameters.
+    #[serde(default)]
+    pub triso: TrisoFuelConfig,
+}
+
+/// Phase 3 mechanics configuration.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MechanicsConfig {
+    /// Graphite grade name.
+    #[serde(default = "default_graphite_grade")]
+    pub graphite_grade: String,
+    /// Enable irradiation creep model.
+    #[serde(default = "default_true")]
+    pub enable_irradiation_creep: bool,
+    /// Enable mesh deformation feedback.
+    #[serde(default = "default_true")]
+    pub enable_mesh_deformation: bool,
+    /// Whether to compute the structural adjoint.
+    #[serde(default)]
+    pub compute_structural_adjoint: bool,
+}
+
+fn default_graphite_grade() -> String {
+    "H-451".to_string()
+}
+
+impl Default for MechanicsConfig {
+    fn default() -> Self {
+        Self {
+            graphite_grade: default_graphite_grade(),
+            enable_irradiation_creep: true,
+            enable_mesh_deformation: true,
+            compute_structural_adjoint: false,
+        }
+    }
+}
+
+/// Multi-rate sub-cycling settings (`[coupling.multirate]`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MultirateConfig {
+    /// Minimum allowed time step in seconds.
+    #[serde(default = "default_dt_min")]
+    pub dt_min_sec: f64,
+    /// Maximum allowed time step in seconds.
+    #[serde(default = "default_dt_max")]
+    pub dt_max_sec: f64,
+    /// Maximum temperature change per adaptive step in kelvin.
+    #[serde(default = "default_max_delta_t")]
+    pub max_delta_t_k_per_step: f64,
+    /// Neutronics sub-cycling power fraction threshold.
+    #[serde(default = "default_subcycle_threshold")]
+    pub neutronics_subcycle_threshold_power_frac: f64,
+    /// Mechanics synchronization interval in seconds.
+    #[serde(default = "default_mechanics_sync")]
+    pub mechanics_sync_interval_sec: f64,
+}
+
+const fn default_dt_min() -> f64 {
+    1.0e-3
+}
+const fn default_dt_max() -> f64 {
+    1800.0
+}
+const fn default_max_delta_t() -> f64 {
+    5.0
+}
+const fn default_subcycle_threshold() -> f64 {
+    1.0e-2
+}
+const fn default_mechanics_sync() -> f64 {
+    600.0
+}
+
+impl Default for MultirateConfig {
+    fn default() -> Self {
+        Self {
+            dt_min_sec: default_dt_min(),
+            dt_max_sec: default_dt_max(),
+            max_delta_t_k_per_step: default_max_delta_t(),
+            neutronics_subcycle_threshold_power_frac: default_subcycle_threshold(),
+            mechanics_sync_interval_sec: default_mechanics_sync(),
         }
     }
 }
@@ -500,6 +809,9 @@ pub struct CouplingConfig {
     /// Field transfer mode name.
     #[serde(default = "default_field_transfer")]
     pub field_transfer: String,
+    /// Multi-rate transient sub-cycling settings.
+    #[serde(default)]
+    pub multirate: MultirateConfig,
 }
 
 const fn default_anderson_depth() -> usize {
@@ -531,6 +843,7 @@ impl Default for CouplingConfig {
             power_tol: default_power_tol(),
             temp_tol_k: default_temp_tol_k(),
             field_transfer: default_field_transfer(),
+            multirate: MultirateConfig::default(),
         }
     }
 }

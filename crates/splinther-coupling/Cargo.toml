@@ -14,6 +14,10 @@ splinther-geom.workspace = true
 glam.workspace = true
 serde.workspace = true
 thiserror.workspace = true
+hdf5-metno.workspace = true
+
+[dev-dependencies]
+toml.workspace = true
 
 [lints]
 workspace = true

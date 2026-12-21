@@ -1,0 +1,27 @@
+# 3D Hex8 thermo-elastic FEM Method of Manufactured Solutions benchmark.
+[simulation]
+name = "mms_3d_thermoelasticity"
+mode = "geometry_check"
+nuclear_data_dir = "/opt/nuclear_data/endfb-viii.0-hdf5"
+seed = 1
+
+[mechanics]
+graphite_grade = "IG-110"
+enable_irradiation_creep = true
+enable_mesh_deformation = true
+compute_structural_adjoint = true
+
+[materials.graphite_matrix]
+density_g_cm3 = 1.74
+temperature_k = 900.0
+nuclides = [{ name = "C12", fraction = 1.0, kind = "ao" }]
+
+[geometry]
+representation = "csg"
+pitch_cm = 100.0
+height_cm = 100.0
+surfaces = []
+regions = []
+
+[output]
+hdf5_path = "out/mms_3d_thermoelasticity.h5"

@@ -1,0 +1,100 @@
+# MHTGR-350 72-hour Depressurized Loss of Forced Cooling (DLOFC) transient.
+[simulation]
+name = "mhtgr350_dlofc_72hr"
+mode = "coupled_transient"
+nuclear_data_dir = "/opt/nuclear_data/endfb-viii.0-hdf5"
+seed = 42
+
+[neutronics]
+solver = "mg_diffusion"
+groups = 8
+compute_adjoint = true
+thermal_power_watts = 3.5e8
+
+[thermo]
+mode = "conjugate_block"
+coolant_eos = "helium"
+inlet_temp_k = 532.15
+inlet_pressure_mpa = 6.39
+total_mass_flow_kg_s = 157.1
+enable_radiation = true
+compute_thermal_adjoint = true
+
+[thermo.rccs]
+enabled = true
+sink_temp_k = 313.15
+effective_emissivity = 0.80
+convection_h_w_m2k = 5.0
+
+[transient]
+t_start_sec = 0.0
+t_end_sec = 259200.0
+checkpoint_interval_sec = 43200.0
+
+[transient.events]
+scram_time_sec = 0.0
+scram_worth_pcm = -8000.0
+depressurization_start_sec = 0.0
+depressurization_end_sec = 60.0
+final_pressure_mpa = 0.101325
+blower_coastdown_sec = 30.0
+
+[fuel.triso]
+model = "spherical_5layer"
+kernel_type = "UCO"
+kernel_radius_um = 212.5
+buffer_thickness_um = 100.0
+ipyc_thickness_um = 40.0
+sic_thickness_um = 35.0
+opyc_thickness_um = 40.0
+weibull_modulus = 7.5
+weibull_strength_mpa = 350.0
+track_nuclides = ["Cs137", "Ag110m", "Kr85"]
+
+[mechanics]
+graphite_grade = "H-451"
+enable_irradiation_creep = true
+enable_mesh_deformation = true
+compute_structural_adjoint = true
+
+[coupling]
+algorithm = "picard"
+anderson_depth = 5
+relaxation = 0.7
+max_iterations = 50
+power_tol = 1e-5
+temp_tol_k = 0.05
+field_transfer = "conservative_overlap"
+
+[coupling.multirate]
+dt_min_sec = 1e-3
+dt_max_sec = 1800.0
+max_delta_t_k_per_step = 5.0
+neutronics_subcycle_threshold_power_frac = 1e-2
+mechanics_sync_interval_sec = 600.0
+
+[materials.graphite_matrix]
+density_g_cm3 = 1.74
+temperature_k = 900.0
+nuclides = [{ name = "C12", fraction = 1.0, kind = "ao" }]
+sab = ["c_Graphite"]
+
+[materials.uo2_fuel]
+density_g_cm3 = 10.4
+temperature_k = 1100.0
+nuclides = [
+    { name = "U235", fraction = 0.045, kind = "ao" },
+    { name = "U238", fraction = 0.855, kind = "ao" },
+    { name = "O16", fraction = 0.100, kind = "ao" },
+]
+
+[geometry]
+representation = "csg"
+pitch_cm = 360.0
+height_cm = 793.0
+surfaces = []
+regions = []
+
+[output]
+hdf5_path = "out/mhtgr350_dlofc_transient.h5"
+write_xdmf = true

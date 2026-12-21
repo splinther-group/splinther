@@ -1,0 +1,21 @@
+[package]
+name = "splinther-fuel"
+description = "Multiscale TRISO fuel thermo-mechanics, Weibull failure, and fission-product diffusion"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+splinther-core.workspace = true
+splinther-geom.workspace = true
+splinther-data.workspace = true
+glam.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+libm.workspace = true
+
+[lints]
+workspace = true

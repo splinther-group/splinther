@@ -1,0 +1,32 @@
+# Analytical Lamé thick-walled spherical shell and TRISO fuel benchmark.
+[simulation]
+name = "triso_lame_benchmark"
+mode = "geometry_check"
+nuclear_data_dir = "/opt/nuclear_data/endfb-viii.0-hdf5"
+seed = 1
+
+[fuel.triso]
+kernel_radius_um = 212.5
+buffer_thickness_um = 100.0
+ipyc_thickness_um = 40.0
+sic_thickness_um = 35.0
+opyc_thickness_um = 40.0
+
+[materials.uo2_fuel]
+density_g_cm3 = 10.4
+temperature_k = 1100.0
+nuclides = [
+    { name = "U235", fraction = 0.045, kind = "ao" },
+    { name = "U238", fraction = 0.855, kind = "ao" },
+    { name = "O16", fraction = 0.100, kind = "ao" },
+]
+
+[geometry]
+representation = "csg"
+pitch_cm = 1.0
+height_cm = 1.0
+surfaces = []
+regions = []
+
+[output]
+hdf5_path = "out/triso_lame_benchmark.h5"

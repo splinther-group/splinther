@@ -40,7 +40,12 @@ cargo run -p splinther-cli -- mgxs benchmarks/mhtgr350_coupled_steady.toml
 cargo run -p splinther-cli -- adjoint benchmarks/mms_mg_diffusion.toml
 cargo run -p splinther-cli -- coupled-steady benchmarks/mms_heat_conduction.toml
 
-# Phase 2 numerical verification (run workspace tests)
+# Phase 3 fuel, mechanics, and 72-hour DLOFC transient
+cargo run -p splinther-cli -- fuel benchmarks/triso_lame_benchmark.toml
+cargo run -p splinther-cli -- mechanics benchmarks/mms_3d_thermoelasticity.toml
+cargo run -p splinther-cli -- transient benchmarks/mhtgr350_dlofc_transient.toml
+
+# Numerical verification (run workspace tests)
 cargo test --workspace
 
 Python bindings:

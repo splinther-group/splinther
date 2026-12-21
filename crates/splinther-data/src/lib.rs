@@ -20,17 +20,22 @@ equation of state.
 "]
 
 pub mod chain;
+pub mod decay_heat;
 pub mod eos;
 mod error;
+pub mod irradiation;
 pub mod material;
 pub mod nuclide;
 pub mod properties;
 pub mod sab;
 pub mod secondary;
+pub mod triso_properties;
 
 pub use chain::{ChainNuclide, ChainReaction, DecayBranch, DepletionChain, FissionYield};
+pub use decay_heat::{Ans51DecayHeat, DecayHeatGroup};
 pub use eos::{HeliumEos, HeliumProperties};
 pub use error::{DataError, Result};
+pub use irradiation::GraphiteIrradiation;
 pub use material::{FractionKind, Material, MaterialSpec, NuclideFraction, NuclideLibrary};
 pub use nuclide::{EnergyGrid, NuBarData, NuclideData, ReactionData};
 pub use properties::{
@@ -41,3 +46,4 @@ pub use sab::SabTable;
 pub use secondary::{
     SecondaryLaw, evaporation_mean_energy, maxwellian_mean_energy, watt_mean_energy,
 };
+pub use triso_properties::{TrisoLayerProperties, TrisoProperties};

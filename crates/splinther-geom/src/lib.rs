@@ -25,6 +25,7 @@ surfaces to avoid particles sticking on grazing boundaries.
 "]
 
 pub mod csg;
+pub mod deform;
 mod error;
 pub mod lattice;
 pub mod mesh;
@@ -33,6 +34,7 @@ pub mod topology;
 pub mod traits;
 pub mod triso;
 
+pub use deform::{apply_displacements, minimum_jacobian_determinant, verify_positive_jacobians};
 pub use error::{GeomError, Result};
 pub use topology::{Face, MeshTopology};
 pub use traits::{BoundaryCondition, Ray, RayHit, RegionId, SpatialWorld};

@@ -62,6 +62,9 @@ jobs:
         run: |
           cargo run -p splinther-cli -- run examples/htgr_triso_block.toml --particles 100 --inactive 1 --active 2
           cargo run -p splinther-cli -- deplete examples/htgr_triso_block.toml
+          cargo run -p splinther-cli -- fuel benchmarks/triso_lame_benchmark.toml
+          cargo run -p splinther-cli -- mechanics benchmarks/mms_3d_thermoelasticity.toml
+          cargo run -p splinther-cli -- transient benchmarks/mhtgr350_dlofc_transient.toml
 
       - name: Python bindings wheel smoke test
         run: |

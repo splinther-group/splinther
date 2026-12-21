@@ -23,8 +23,10 @@ pub mod app;
 pub mod editor;
 pub mod slice;
 pub mod telemetry;
+pub mod timeline;
 
 pub use app::{SplintherGuiApp, run_gui, run_gui_at};
 pub use editor::TomlEditorSession;
 pub use slice::{SliceAxis, SliceRequest, rasterize_slice};
 pub use telemetry::{ResidualPanel, ResidualTelemetry, SolverHandle, TelemetryPanel, spawn_solver};
+pub use timeline::{TransientTimeline, deformed_vertices};

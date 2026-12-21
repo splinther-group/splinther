@@ -109,3 +109,22 @@ def test_example_file_loads_if_present():
         sim = an.Simulation.from_toml(str(EXAMPLE))
         result = sim.run_eigenvalue(particles=50, inactive=1, active=1)
         assert result.keff > 0
+
+
+def test_transient_history_zero_copy_series():
+    root = Path(__file__).resolve().parents[3]
+    bench = root / "benchmarks" / "mhtgr350_dlofc_transient.toml"
+    if not bench.exists():
+        return
+    sim = an.TransientSimulation.from_toml(str(bench))
+    history = sim.run_transient(checkpoint_every_hr=12.0)
+    times = history.times_sec
+    peak_t = history.scalar_series("peak_fuel_temp_k")
+    failure = history.scalar_series("max_triso_failure_fraction")
+    assert isinstance(times, np.ndarray) and isinstance(peak_t, np.ndarray)
+    assert times.flags.owndata is False
+    assert peak_t.flags.owndata is False
+    assert times.shape == peak_t.shape == failure.shape
+    assert times[-1] >= 259200.0 - 1.0
+    assert float(peak_t.max()) < 1873.0
+    assert float(failure.max()) >= 0.0

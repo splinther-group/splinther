@@ -16,6 +16,7 @@ end-to-end integration runner used by `splinther-cli --check-phase0`.
 pub mod config;
 pub mod phase1;
 pub mod phase2;
+pub mod phase3;
 pub mod pipeline;
 
 pub use config::{
@@ -29,5 +30,9 @@ pub use phase1::{DepletionReport, Phase1Report, deplete_command, run_eigenvalue_
 pub use phase2::{
     AdjointReport, CoupledSteadyReport, MgxsReport, adjoint_command, coupled_steady_command,
     mgxs_command,
+};
+pub use phase3::{
+    FuelReport, MechanicsReport, TransientReport, fuel_command, mechanics_command,
+    transient_command,
 };
 pub use pipeline::{Phase0Report, check_phase0};

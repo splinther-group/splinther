@@ -31,4 +31,4 @@ pub mod units;
 pub use backend::{ComputeBackend, CpuBackend};
 pub use error::{CoreError, Result};
 pub use field::{FieldData, FieldKey, FieldRegistry};
-pub use module::{PhysicsModule, StepMetrics};
+pub use module::{Checkpointable, PhysicsModule, StepMetrics};

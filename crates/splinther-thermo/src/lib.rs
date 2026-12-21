@@ -31,6 +31,7 @@ pub mod module;
 pub mod porous;
 pub mod radiation;
 pub mod solid_fvm;
+pub mod transient;
 
 pub use adjoint::{
     SmoothPeakTemperatureObjective, ThermalAdjointSolution, solve_thermal_adjoint,
@@ -50,4 +51,7 @@ pub use radiation::{
 pub use solid_fvm::{
     ConductivityModel, LinearThermalOperator, SolidThermalSolver, ThermalBoundary, ThermalSolution,
     ThermalSolveOptions, manufactured_source, manufactured_temperature,
+};
+pub use transient::{
+    LumpedThermalNode, TransientSlab1D, rccs_heat_flux_w_m2, slab_fourier_solution,
 };

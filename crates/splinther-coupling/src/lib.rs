@@ -19,9 +19,14 @@
 pub mod error;
 pub mod steady;
 pub mod transfer;
+pub mod transient;
 
 pub use error::{CouplingError, Result};
 pub use steady::{
     SteadyOptions, SteadyResult, SteadyTelemetry, run_fixed_point, run_module_coupled,
 };
 pub use transfer::ConservativeTransfer;
+pub use transient::{
+    TransientResult, TransientRunOptions, TransientSample, TransientState, load_checkpoint,
+    run_dlofc_transient, save_checkpoint, scalar_series,
+};

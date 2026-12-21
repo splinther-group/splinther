@@ -66,6 +66,24 @@ pub trait PhysicsModule: Send + Sync {
     ) -> Result<StepMetrics, CoreError>;
 }
 
+/// HDF5 checkpoint/restart contract implemented by physics modules and
+/// transient state containers.
+pub trait Checkpointable {
+    /// Serialize internal state into an HDF5 group.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError`] on HDF5 or shape failures.
+    fn save_state(&self, group: &hdf5_metno::Group) -> Result<(), CoreError>;
+
+    /// Restore internal state from an HDF5 group.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError`] on HDF5 or shape failures.
+    fn load_state(&mut self, group: &hdf5_metno::Group) -> Result<(), CoreError>;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

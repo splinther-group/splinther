@@ -9,7 +9,7 @@ use clap::{Parser, Subcommand};
 
 use splinther_cli::{
     ReactorDefinition, adjoint_command, check_phase0, coupled_steady_command, deplete_command,
-    mgxs_command, run_eigenvalue_command,
+    fuel_command, mechanics_command, mgxs_command, run_eigenvalue_command, transient_command,
 };
 use splinther_core::io::export_json_schema;
 
@@ -81,6 +81,27 @@ enum Commands {
     Mgxs {
         /// Reactor TOML definition file.
         #[arg(default_value = "benchmarks/mhtgr350_coupled_steady.toml")]
+        input: PathBuf,
+    },
+    /// Run the multi-rate DLOFC transient with adaptive stepping and checkpoints.
+    Transient {
+        /// Reactor TOML definition file.
+        #[arg(default_value = "benchmarks/mhtgr350_dlofc_transient.toml")]
+        input: PathBuf,
+        /// Override HDF5 output path.
+        #[arg(long)]
+        output: Option<PathBuf>,
+    },
+    /// Run standalone TRISO fuel heating-ramp verification.
+    Fuel {
+        /// TOML configuration file.
+        #[arg(default_value = "benchmarks/triso_lame_benchmark.toml")]
+        input: PathBuf,
+    },
+    /// Run standalone mechanics/irradiation/deformation verification.
+    Mechanics {
+        /// TOML configuration file.
+        #[arg(default_value = "benchmarks/mms_3d_thermoelasticity.toml")]
         input: PathBuf,
     },
     /// Export the JSON Schema for the TOML configuration schema.
@@ -180,6 +201,56 @@ fn main() -> Result<()> {
             println!("SPLINTHER MGXS: {} groups", report.groups);
             println!("  total by group = {:?}", report.total_by_group);
             println!("  nu-fission by group = {:?}", report.nu_fission_by_group);
+            Ok(())
+        }
+        Some(Commands::Transient { input, output }) => {
+            let report = transient_command(&input, output.as_deref())
+                .with_context(|| format!("transient failed for {}", input.display()))?;
+            println!("SPLINTHER DLOFC transient: PASS");
+            println!(
+                "  peak fuel temperature = {:.2} K ({:.2} C)",
+                report.peak_fuel_temp_k,
+                report.peak_fuel_temp_k - 273.15
+            );
+            println!(
+                "  max SiC failure fraction = {:.3e}, Cs-137 release = {:.3e}, Ag-110m release = {:.3e}",
+                report.max_failure_fraction, report.cs137_release, report.ag110m_release
+            );
+            println!(
+                "  peak graphite stress = {:.3} MPa, fast fluence = {:.3e} n/cm^2",
+                report.peak_graphite_stress_mpa, report.fast_fluence
+            );
+            println!(
+                "  samples = {}, checkpoints = {}, HDF5 = {}",
+                report.samples,
+                report.checkpoints,
+                report.hdf5_path.display()
+            );
+            Ok(())
+        }
+        Some(Commands::Fuel { input }) => {
+            let report = fuel_command(&input)
+                .with_context(|| format!("fuel verification failed for {}", input.display()))?;
+            println!("SPLINTHER TRISO fuel: PASS");
+            println!(
+                "  peak kernel temp = {:.2} K, max SiC stress = {:.2} MPa",
+                report.peak_kernel_temp_k, report.sic_max_stress_mpa
+            );
+            println!(
+                "  failure fraction = {:.3e}, Cs-137 release = {:.3e}",
+                report.failure_fraction, report.cs137_release
+            );
+            Ok(())
+        }
+        Some(Commands::Mechanics { input }) => {
+            let report = mechanics_command(&input).with_context(|| {
+                format!("mechanics verification failed for {}", input.display())
+            })?;
+            println!("SPLINTHER mechanics: PASS");
+            println!(
+                "  Maxwell relaxed stress = {:.6} MPa, min det J = {:.6e}, max displacement = {:.3e} m",
+                report.relaxed_stress_mpa, report.min_jacobian_det, report.max_displacement_m
+            );
             Ok(())
         }
         Some(Commands::Schema { out }) => {
