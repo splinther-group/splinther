@@ -1,0 +1,80 @@
+---
+title: "Limitations and Caveats"
+description: "Summary of known SPLINTHER limitations, approximations, deferred features, and validation gaps."
+---
+
+::: {.callout-warning}
+## Experimental research software
+SPLINTHER is **not** qualified for nuclear safety analysis, licensing, reactor
+operation, or safety-critical design decisions. Results are research/educational
+prototype output until independent validation and qualification are performed.
+
+The authoritative, continuously updated register is
+[`CAVEAT.md`](https://github.com/splinther-group/splinther/blob/main/CAVEAT.md)
+at the repository root. The summary below mirrors its main themes; when in
+doubt, read `CAVEAT.md` and the [ADRs](adr/index.qmd).
+:::
+
+## Project-wide
+
+- **Alpha status:** workspace version `0.1.0-alpha.0`; APIs, schemas, and
+  numerical methods may change without compatibility shims.
+- **Self-consistency ≠ external validation:** CI uses synthetic HDF5 fixtures
+  and analytical/reduced-model tests; real ENDF/OpenMC, NIST/ICRP, and published
+  reactor benchmarks are not executed by default.
+- **CPU-only CI:** no physical GPU, CUDA, MPI runtime, or multi-node benchmark
+  runner is present. `gpu-wgpu`/`gpu-cuda`/`hpc-mpi` currently gate interface
+  paths with deterministic CPU fallbacks.
+- **Runtime schema artifacts:** `schema/splinther.schema.json` is generated and
+  gitignored; regenerate it rather than diffing a committed baseline.
+
+## By phase
+
+| Phase | Key limitations |
+| :--- | :--- |
+| **0** | Narrow CSG primitives; Gmsh reader stub; approximate hex-prism SDF near corners; simplified HDF5 schema; engineering helium/graphite property fits; partial ENDF secondary/S(α,β) handling |
+| **1** | No real OpenMC ±50 pcm comparison; simplified continuous-energy collision physics; diffusion-only deterministic solver (`mg_sp3` not implemented); approximate MGXS/self-shielding; frozen-D GPT convention; dense CRAM-16; headless-tested GUI not full production app |
+| **2** | Cell-centred FVM without full non-orthogonal correction; matrix-free PCG (no ILU); 1D channel march, not compressible network transient; gray radiation; lumped porous mode; conservative transfer via quadrature; small dense Anderson; lumped DLOFC surrogate |
+| **3** | 1D spherical layered TRISO Lamé model; simplified gas/FGR; `Hex8`-only FEM with no contact/plasticity/creep nonlinear solve; point kinetics (not 3D spatial kinetics); illustrative ANS-5.1-style decay heat; reduced DLOFC surrogate; checkpoint coverage limited to surrogate state |
+| **4** | IF97-style steam EOS not certified region tables; constant-cp Brayton and simplified Rankine/IHX dynamics; network bookkeeping not implicit DAE; 1D/analytic CADIS FW-CADIS; approximate dose/DPA/activation; GPU/MPI flags are CPU fallbacks; headless P&ID/dose helpers only |
+| **5** | Reduced 12-cell SIMP block surrogate; no full-core sparse coupled adjoint; `argmin`/`stl_io` not used; voxel STL not smooth marching cubes; PBMR/MSR/SFR reduced surrogates not published-reference validated; DLPack CPU-only, Torch/JAX host-copy wrappers environment-gated; small dense POD-ROM; GUI studio helpers headless; v1.0.0 release artifacts not produced |
+
+## Numerical/statistical caveats
+
+- Some models use engineering correlations rather than certified tabulations
+  (helium/steam/molten salt/sodium EOS, graphite/TRISO/metallic fuel,
+  ZBS/KTA/Wakao, liquid-metal Nusselt/Cheng-Todreas, ICRP-74-style factors).
+- The reduced coupled-adjoint and generative designs are verified on small
+  reduced systems, not full-core production models.
+- Monte Carlo results depend on fixture/simplified cross sections in CI; use
+  real OpenMC-format HDF5 data and converged particle counts for physical studies.
+- DLPack is CPU float64 only with owned capsules; no GPU/VRAM or stream sync.
+  Python fields are zero-copy read-only views; DLPack consumers must respect
+  buffer lifetime/ownership rules.
+
+## What would be needed before real use
+
+1. Real ENDF/B-VIII.0/OpenMC data and independent benchmark comparisons with
+   reproducible reference scripts and statistical tolerances.
+2. Full continuous-energy collision physics and validated depletion/activation
+   chains.
+3. Full 3D spatial kinetics/decay heat coupled to conjugate T/H, fuel, and
+   mechanics with verified conservation and complete checkpoint coverage.
+4. Exact conservative polyhedral/BVH transfer and production sparse/nonlinear
+   solvers at full-core scale.
+5. Certified IAPWS-IF97/NIST and ICRP/ANS property libraries, full plant DAE
+   network, and reference core-to-grid transient validation.
+6. Real GPU (`wgpu`/CUDA) and MPI kernels with performance/FOM/scaling and
+   hardware bit-exactness tests.
+7. Full-core sparse coupled adjoint, independent high-fidelity optimization
+   verification, Torch/JAX gradcheck, and separate PBMR/MSRE/SFR benchmark
+   validation.
+8. Independent safety/regulatory qualification.
+
+## Caveat maintenance policy
+
+Before finishing any implementation change or phase, append newly discovered
+limitations, spec deviations, deferred features, approximations, and unverified
+claims to the matching phase section of `CAVEAT.md` and add a dated entry to its
+**Future Update Log**. Never remove a caveat without committed verification
+evidence. ADRs and documentation must remain consistent with `CAVEAT.md`.

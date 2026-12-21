@@ -1,0 +1,104 @@
+---
+title: "Architecture"
+description: "SPLINTHER workspace topology, crate isolation invariants, in-memory coupling, and quality infrastructure."
+---
+
+## Design goals
+
+SPLINTHER is a Cargo workspace of small, independently consumable crates. The
+architecture is built around five invariants:
+
+1. **Strict crate isolation.** Physics crates never depend on one another. They
+   depend only on `splinther-core`, `splinther-geom`, and `splinther-data`;
+   `splinther-opt` may additionally depend on `splinther-coupling`.
+2. **In-memory coupling only.** Cross-physics data exchange flows through
+   `splinther_core::FieldRegistry` and is orchestrated by `splinther-coupling`.
+   No temporary TOML/XML/CSV files are serialized between physics modules.
+3. **Safety and determinism.** Workspace lints deny `unsafe_code` and
+   `clippy::unwrap_used`. The only audited unsafe exception is the PyO3/NumPy/
+   DLPack bridge in `splinther-py` (every block carries a `// SAFETY:` comment).
+   Monte Carlo uses deterministic per-particle RNG streams.
+4. **GPU-ready data layout.** Particle banks, fields, and mesh data use flat
+   contiguous `Vec<f64>`/SoA buffers where they are hot or zero-copy visible.
+5. **Single source of truth config.** All TOML structs derive `Serialize`,
+   `Deserialize`, and `schemars::JsonSchema`; the GUI edits TOML with `toml_edit`
+   to preserve comments.
+
+## Workspace map
+
+| Crate | Role | Key dependencies |
+| :--- | :--- | :--- |
+| `splinther-core` | Units, `ComputeBackend`, hardware/backend selectors, `FieldRegistry`, `PhysicsModule`/`Checkpointable`, HDF5/XDMF I/O, TOML schema | rayon, serde, schemars, hdf5-metno |
+| `splinther-geom` | CSG surfaces/parser, differentiable SDFs, `Hex8`/`Tet4` meshes, materials-free topology, hex lattices, TRISO packing, voxel STL/OBJ export, pebble RSA packer | core, glam |
+| `splinther-data` | OpenMC-format HDF5 nuclides, thermal scattering, materials/MGXS, helium/steam/molten-salt/sodium EOS, graphite/TRISO/metallic-fuel properties, photoatomic data | core |
+| `splinther-neutronics` | Continuous-energy Monte Carlo transport/eigenvalue/tallies, CRAM-16 depletion, deterministic multi-group diffusion + adjoint/GPT, point kinetics, flowing precursors, pebble recirculation | core, geom, data |
+| `splinther-thermo` | 3D nonlinear solid FVM conduction, 1D channels, porous media, radiation, thermal adjoint, transient slab, ZBS/KTA/Wakao & liquid-metal correlations | core, geom, data |
+| `splinther-fuel` | Multi-scale TRISO thermo-mechanics, Weibull failure, fission-gas pressure, spherical FP diffusion, cylindrical metallic pins, MSR xenon stripping | core, geom, data |
+| `splinther-mechanics` | `Hex8` thermo-elastic FEM, structural adjoint, graphite irradiation creep, mesh deformation, duct bowing/core-flowering | core, geom, data |
+| `splinther-coupling` | Conservative mesh-to-mesh field transfer, Picard/Anderson steady coupling, adaptive DLOFC transients with checkpoint/restart | core, geom |
+| `splinther-plant` | `petgraph` 1D hydraulic/thermal network, recuperated Brayton / Rankine cycles, PID load-following | core, data |
+| `splinther-shielding` | Klein-Nishina photon attenuation, CADIS/FW-CADIS weight windows, dose maps, RPV DPA, activation | core, geom, data |
+| `splinther-opt` | SIMP/Helmholtz/Heaviside parameterization, coupled block-adjoint, constrained optimizer, overhang filter, POD-ROM, STL verification gate | core, geom, coupling |
+| `splinther-cli` | Typed TOML pipeline runners, JSON Schema export, Phase 0–5 CLI subcommands | workspace crates |
+| `splinther-py` | PyO3/NumPy bindings, CPU DLPack `FieldTensor`, `DifferentiableReactor`, optional Torch/JAX adapters | workspace crates + pyo3/numpy |
+| `splinther-gui` | Native `egui` + `wgpu` editor/slicer/telemetry app plus headless timeline/P&ID/studio helpers | workspace crates + eframe |
+
+## In-memory data flow
+
+A typical coupled solve follows this path:
+
+```text
+TOML ReactorDefinition
+  └─▶ splinther-cli / Python / GUI
+        └─▶ splinther-coupling
+              ├─▶ FieldRegistry ──▶ PhysicsModule::step(...)  (neutronics / thermo / fuel / mechanics)
+              │        ▲                    │
+              │        └──── provided outputs (power_density, solid_temp, ...)
+              └─▶ ConservativeTransfer (mesh-to-mesh overlap, power/energy conserving)
+                    └─▶ converged fields ─▶ HDF5 + XDMF output
+```
+
+`FieldData` stores units, component count, and contiguous values keyed by
+`FieldKey(name, domain)`. `ConservativeTransfer` maps fields between meshes in
+memory; steady coupling supports Picard relaxation and Anderson Acceleration.
+
+## Configuration and I/O
+
+- Input files are TOML validated by `ReactorDefinition` in `splinther-core`.
+- `cargo run -p splinther-cli -- schema --out schema/splinther.schema.json`
+  generates the JSON Schema from the Rust structs; schema files are runtime
+  artifacts (gitignored, not a committed baseline).
+- HDF5 output uses `/metadata`, `/mesh`, and `/fields/step_XXXXXX` with an XDMF
+  sidecar for visualization.
+- Phase 3 transient checkpoints persist state attributes in HDF5 for bit-exact
+  restart of the reduced transient state.
+
+## Generative design pipeline
+
+```text
+raw design density θ
+  ─▶ Helmholtz PDE filter (minimum feature radius r_min)
+  ─▶ smooth Heaviside projection (β, η continuation)
+  ─▶ overhang projection (additive-manufacturing support)
+  ─▶ physics/surrogate constraints + objective gradients (VJP / block adjoint)
+  ─▶ moving-asymptote constrained optimizer updates θ
+  ─▶ iso-surface extraction → watertight STL/OBJ + verification gate
+```
+
+The CLI wires a reduced 12-cell HTGR block surrogate for fast CPU benchmarking.
+The reduced model is explicitly labelled as a surrogate in reports and
+[`CAVEAT.md`](https://github.com/splinther-group/splinther/blob/main/CAVEAT.md).
+
+## Quality infrastructure
+
+The repository uses a VDD workflow and specialized OpenCode subagents defined
+under [`.opencode/agents/`](https://github.com/splinther-group/splinther/tree/main/.opencode/agents):
+
+- `compiler-sentinel` — fmt, clippy, rustdoc, feature matrix, license gate.
+- `debugger-diagnostician` — root-cause debugging with minimal reproducer tests only.
+- `physics-verifier` — MMS, analytical benchmarks, conservation, adjoint FD checks.
+- `arch-reviewer` — crate isolation, safety, SoA layouts, docs and `CAVEAT.md` sync.
+- `maintainer-janitor` — dependency/fixture/schema/ADR hygiene and performance trend checks.
+
+See [Verification](verification.qmd) for the automated gates and
+[Decision Records](adr/index.qmd) for architecture decisions.

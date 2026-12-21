@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="SPLINTHER logo">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f766e"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+  </defs>
+  <path d="M64 6 113 33v58L64 118 15 91V33z" fill="url(#g)"/>
+  <path d="M64 18 102 39v46L64 106 26 85V39z" fill="none" stroke="#e0f2fe" stroke-width="3" opacity="0.65"/>
+  <ellipse cx="64" cy="62" rx="31" ry="13" fill="none" stroke="#e0f2fe" stroke-width="3"/>
+  <ellipse cx="64" cy="62" rx="31" ry="13" fill="none" stroke="#e0f2fe" stroke-width="3" transform="rotate(60 64 62)"/>
+  <ellipse cx="64" cy="62" rx="31" ry="13" fill="none" stroke="#e0f2fe" stroke-width="3" transform="rotate(120 64 62)"/>
+  <circle cx="64" cy="62" r="8" fill="#fef3c7"/>
+</svg>

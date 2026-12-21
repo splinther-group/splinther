@@ -1,0 +1,108 @@
+---
+title: "Verification and Quality Gates"
+description: "Verification-driven development, automated test matrix, subagent pipeline, and validation status."
+---
+
+## Verification-driven development
+
+SPLINTHER requires automated verification alongside physics changes:
+
+| Area | Requirement |
+| :--- | :--- |
+| **PDE solvers** | Method of Manufactured Solutions (MMS) convergence across ≥3 refinements |
+| **Analytical limits** | Closed-form checks (k-infinity, conduction, Lamé, inhour, Brayton/Rankine) |
+| **Adjoint/sensitivities** | Central finite-difference checks (<1e-6 single-physics, <1e-5 coupled) across ≥20 variables |
+| **Conservation** | Field transfers <1e-12; thermal/hydraulic loops <1e-10 |
+| **Monte Carlo** | Fixed RNG seeds and 3σ statistical bounds |
+| **Fixtures** | Small synthetic HDF5 fixtures <50 KB; real reference tests opt-in/gated |
+
+## Automated verification suite
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+cargo deny check
+
+cargo check --workspace --all-features
+cargo check --workspace --features gpu-wgpu
+cargo check -p splinther-cli --no-default-features --features neutronics
+cargo check -p splinther-thermo --no-default-features
+cargo check -p splinther-py --no-default-features
+```
+
+Python wheel verification:
+
+```bash
+maturin build --profile dev --manifest-path crates/splinther-py/Cargo.toml
+pip install --force-reinstall target/wheels/splinther_neutronics-*.whl
+pytest crates/splinther-py/tests -q
+```
+
+Documentation verification:
+
+```bash
+quarto render docs
+```
+
+## Representative implemented checks
+
+- **MMS convergence:** deterministic two-group diffusion, nonlinear solid
+  conduction, and `Hex8` thermo-elasticity across three refinements.
+- **Analytical benchmarks:** Lamé thick sphere, inhour/prompt jump, Brayton
+  analytical efficiency (<1e-4), Rankine enthalpy balance, uniform-source
+  constant-conductivity box sine series.
+- **Adjoint gates:** deterministic GPT FD over 20 pseudo-random design variables
+  (<1e-5, frozen-D convention); structural adjoint over 20 random free load DOFs
+  (<1e-6); SIMP Helmholtz/Heaviside chain-rule VJP (<1e-7); reduced coupled
+  block-adjoint total gradient over 20 cells (<1e-5).
+- **Conservation:** conservative field transfer power conservation (<1e-12);
+  plant network mass/energy residuals; precursor periodic mass conservation.
+- **Numerical robustness:** Nusselt/friction C1 blending continuity across
+  Re=2300–4000; mesh deformation positive-Jacobian checks.
+- **CAD:** welded voxel iso-surface watertightness and positive volume; binary
+  STL/OBJ export round-trip.
+- **Python:** zero-copy read-only NumPy views, DLPack pointer identity and
+  capsule ownership survival after owner drop, DLPack/wheel packaging, and
+  20-variable coupled adjoint finite differences (<1e-5).
+
+## Subagent quality pipeline
+
+The [`.opencode/agents/`](https://github.com/splinther-group/splinther/tree/main/.opencode/agents)
+roster (documented in
+[`SUBAGENTS.md`](https://github.com/splinther-group/splinther/blob/main/SUBAGENTS.md))
+provides focused review roles:
+
+```text
+compiler-sentinel ──▶ compile / clippy / rustdoc / feature matrix / licenses
+physics-verifier  ──▶ MMS / analytical / conservation / adjoint / statistics
+arch-reviewer     ──▶ isolation / safety / SoA / schema / docs & CAVEAT sync
+debugger-diagnostician ──▶ root-cause reproduction (minimal tests only)
+maintainer-janitor ──▶ dependencies / fixtures / schema / ADR / tech debt
+```
+
+Pre-merge pipeline: dispatch `compiler-sentinel`, `physics-verifier`, and
+`arch-reviewer` concurrently; route failures to `debugger-diagnostician`; rerun
+all gates after fixes and update `CAVEAT.md` with any residual limitations.
+
+## Validation status and gaps
+
+The repository passes all workspace tests and CPU-only CI gates, but CI uses
+synthetic nuclear-data fixtures and reduced-model benchmarks. The following are
+**not yet validated** and are tracked in
+[`CAVEAT.md`](https://github.com/splinther-group/splinther/blob/main/CAVEAT.md):
+
+| Area | Current status |
+| :--- | :--- |
+| ENDF/B-VIII.0 / OpenMC real-data comparisons | Not run in CI; real data path opt-in |
+| Full-core coupled block-adjoint | Reduced 20-cell verification kernel only |
+| GPU continuous-energy MC + conjugate T/H design verification | Not run; CPU fallback features only |
+| Torch/JAX `gradcheck` | Environment-gated; frameworks unavailable in CI |
+| PBMR-400 / MSRE-CNRS / ABTR-SFR published benchmarks | Reduced surrogates, not reference-validated |
+| Certified IAPWS-IF97 / ICRP / NIST property tables | Simplified engineering correlations |
+| GPU/MPI performance and scaling | No hardware runtime or scaling measurements |
+| v1.0.0 publishing (crates.io/PyPI/AppImage/deb) | Not yet produced; alpha workspace version |
+| Safety/regulatory qualification | Not performed; research/educational prototype only |
+
+See [Limitations](limitations.qmd) for the detailed register.

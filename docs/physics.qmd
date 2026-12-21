@@ -1,0 +1,109 @@
+---
+title: "Physics Modules"
+description: "Overview of the equations, numerical methods, and validation scope implemented across Phases 0–5."
+---
+
+::: {.callout-note}
+This page summarizes implemented model scope. It is not a substitute for the
+specifications and [`CAVEAT.md`](https://github.com/splinther-group/splinther/blob/main/CAVEAT.md),
+which record approximations, reduced surrogates, and unvalidated claims.
+:::
+
+## Phase 0 — Geometry, data, and core
+
+- **Core contracts:** SI/nuclear newtypes (`Meters`, `Centimeters`, `Kelvin`,
+  `EnergyEv`, `Barns`, `InvCm`), `FieldRegistry`, `PhysicsModule`,
+  `Checkpointable`, adaptive `ComputeBackend` selector.
+- **Geometry:** analytical CSG (planes, spheres, x/y/z cylinders, hex prisms),
+  boolean expressions, differentiable SDF trees with analytical gradients and
+  smooth booleans, sphere tracing, `Hex8`/`Tet4` meshes, hex-lattice indexing,
+  voxel iso-surface extraction, binary STL/OBJ writers.
+- **Nuclear data:** OpenMC-style HDF5 nuclide loader (energy grids, reactions,
+  secondary laws, `S(α,β)` tables), log-bucket lookup, material/MGXS assembly,
+  helium EOS, graphite/TRISO properties.
+- **Advanced data (Phase 5):** FLiBe/FLiNaK/NaCl-UCl3 molten-salt properties,
+  liquid sodium EOS, U-Pu-Zr metallic fuel conductivity/swelling/eutectic fits.
+
+## Phase 1 — Neutronics, depletion, Python/GUI
+
+- **Continuous-energy Monte Carlo:** analog transport with implicit capture,
+  surface/CSG and SDF ray tracing, free-gas elastic scattering, simplified
+  secondary laws, fission source iteration, Shannon-entropy diagnostics,
+  collision/track-length/absorption estimators, deterministic per-particle RNG.
+- **TRISO double heterogeneity:** packed particle/lattice traversal with uniform
+  grid acceleration.
+- **Depletion:** CRAM-16 matrix exponential integration on a simplified chain.
+- **Deterministic multi-group diffusion:** cell-centred FVM, Jacobi-preconditioned
+  BiCGSTAB, fixed-source/eigenvalue/adjoint solves, GPT sensitivity maps with
+  frozen diffusion coefficients.
+- **Python/GUI:** PyO3/NumPy zero-copy read-only field views; TOML-driven
+  headless GUI state helpers and a native eframe app.
+
+## Phase 2 — Thermal-hydraulics, coupling, adjoint
+
+- **Solid conduction:** 3D cell-centred FVM with nonlinear conductivity
+  $k(T)=k_0(1+\alpha T)$, harmonic face conductance, Dirichlet/Convective/
+  Adiabatic boundary options, Picard iteration, matrix-free CG, discrete
+  thermal adjoint.
+- **Channel flow:** 1D steady helium march, Churchill friction, Gnielinski
+  Nusselt continuously C1-blended across the laminar/turbulent transition,
+  parallel flow split via nested bisection.
+- **Porous/radiation/transient:** homogenized porous core, gray surface
+  radiation exchange, 1D Crank-Nicolson slab and lumped thermal nodes, RCCS
+  flux correlations.
+- **Coupling:** conservative overlap transfer, fixed-point/Anderson steady
+  orchestrator, multi-rate DLOFC transient with checkpoint/restart.
+- **Advanced correlations (Phase 5):** Zehner-Bauer-Schlünder-style pebble-bed
+  effective conductivity, KTA/Ergun pebble pressure drop, Wakao Nusselt,
+  Schad/Subbotin/Mikityuk liquid-metal Nusselt, Cheng-Todreas friction
+  approximation.
+
+## Phase 3 — Fuel, mechanics, kinetics, DLOFC
+
+- **TRISO fuel:** 1D spherical 5-layer Lamé thermo-elasticity, Redlich-Kwong
+  fission-gas pressure, Weibull SiC failure, 1D spherical fission-product
+  diffusion (Booth/Crank comparison), `TrisoFuelModel` cell state.
+- **Mechanics:** `Hex8` linear thermo-elastic FEM with PCG, displacement
+  p-norm adjoint load sensitivities, graphite irradiation strain/creep laws,
+  positive-Jacobian mesh deformation checks.
+- **Kinetics:** six-delayed-group point kinetics with inhour/prompt-jump tests.
+- **Transients:** 72-hour MHTGR-350-style DLOFC reduced surrogate with adaptive
+  stepping, decay heat, failure/release/stress bookkeeping, HDF5 checkpoints.
+- **Advanced models (Phase 5):** cylindrical metallic U-Pu-Zr pins (radial
+  conduction, plenum pressure, FCMI), MSR iodine/xenon chemistry with helium
+  sparging, hex-duct bowing, and core-flowering grid expansion with negative
+  radial reactivity feedback.
+
+## Phase 4 — Balance of plant and shielding
+
+- **Balance of plant:** `petgraph` hydraulic/thermal network with mass/energy
+  residual checks; recuperated helium Brayton cycle (analytical efficiency
+  verified to <1e-4); Rankine cycle with simplified steam EOS; PID controller
+  with anti-windup; 100%→50%→100% load-following schedule.
+- **Shielding:** Klein-Nishina differential/total cross sections and angular
+  sampling, ICRP-74-style photon flux-to-dose conversion, 1D analog vs
+  exponential-transform biased attenuation benchmark (>100× FOM improvement at
+  6 mfp), CADIS/FW-CADIS source biasing and weight windows with importance floor
+  clamp, RPV DPA and activation inventory models.
+- **Adaptive hardware contracts:** backend selection, CPU/GPU CSR SpMV fallback
+  interface, deterministic rank partitioning, `HaloExchanger`, event-queue
+  transport façade.
+
+## Phase 5 — Generative optimization and multi-reactor expansion
+
+- **SIMP parameterization:** Helmholtz PDE density filter
+  $-r_{\min}^2\nabla^2\tilde\theta+\tilde\theta=\theta$ and smooth Heaviside
+  projection with analytic chain-rule VJP verified to <1e-7.
+- **Coupled block-adjoint:** reduced three-physics residual (flux, temperature
+  rise, displacement) with analytic cross-physics Jacobian blocks and total
+  design gradient verified to <1e-5 over 20 cells.
+- **Optimization:** pure-Rust augmented-Lagrangian projected-gradient optimizer
+  with moving-asymptote step bounds, p-norm/KS constraints, overhang projection,
+  POD-ROM surrogate, and verification gate.
+- **Advanced reactors:** pebble-bed recirculation equilibrium and coolant
+  profile; 1D flowing precursor advection/diffusion with loop recirculation
+  decay + iodine/xenon stripping; sodium EOS, metallic pin, and core-flowering
+  expansion/deformation.
+
+Read the [Verification](verification.qmd) page for tests and validation scope,
+and [Limitations](limitations.qmd) for every caveat.

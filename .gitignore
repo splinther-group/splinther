@@ -32,3 +32,7 @@ venv/
 *.log
 /coverage/
 lcov.info
+
+# Quarto documentation website build artifacts
+/docs/_site/
+/docs/.quarto/

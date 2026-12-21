@@ -1,0 +1,122 @@
+---
+title: "Getting Started"
+description: "Prerequisites, build, test, CLI, Python, GUI, and documentation workflows for SPLINTHER."
+---
+
+## Prerequisites
+
+- **Linux** (`x86_64` or `aarch64`) with Rust stable ≥1.85 (`rust-toolchain.toml` pins stable + `clippy` + `rustfmt`).
+- **Cargo**; `cargo-deny` for license/dependency hygiene.
+- **System packages** (Ubuntu/Debian): `build-essential pkg-config cmake libssl-dev libxkbcommon-dev libwayland-dev`.
+- **Optional Python bridge:** Python ≥3.9, `maturin`, `pytest`, `numpy`.
+- **Optional docs:** [Quarto](https://quarto.org) ≥1.5.
+
+`hdf5-metno` builds a static HDF5 library by default, so a system
+`libhdf5-dev` is not required for normal workspace builds.
+
+## Clone and verify
+
+```bash
+git clone https://github.com/splinther-group/splinther.git
+cd splinther
+
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+cargo deny check
+```
+
+Optional feature checks:
+
+```bash
+cargo check --workspace --all-features
+cargo check --workspace --features gpu-wgpu
+cargo check -p splinther-cli --no-default-features --features neutronics
+cargo check -p splinther-thermo --no-default-features
+cargo check -p splinther-py --no-default-features
+```
+
+::: {.callout-note}
+Phase 4 `gpu-wgpu` / `gpu-cuda` / `hpc-mpi` feature flags currently compile
+interface code with deterministic CPU fallbacks. Compiling these features is
+not evidence of GPU/MPI hardware validation.
+:::
+
+## CLI quick tour
+
+```bash
+# Phase 0: schema + geometry/data verification
+cargo run -p splinther-cli -- --check-phase0 examples/htgr_pin_cell.toml
+
+# Phase 1: continuous-energy criticality and CRAM-16 depletion
+cargo run -p splinther-cli -- run examples/htgr_triso_block.toml \
+  --particles 200 --inactive 2 --active 3
+cargo run -p splinther-cli -- deplete examples/htgr_triso_block.toml
+
+# Phase 2: deterministic MGXS, adjoint/GPT, coupled steady solve
+cargo run -p splinther-cli -- mgxs benchmarks/mhtgr350_coupled_steady.toml
+cargo run -p splinther-cli -- adjoint benchmarks/mms_mg_diffusion.toml
+cargo run -p splinther-cli -- coupled-steady benchmarks/mms_heat_conduction.toml
+
+# Phase 3: TRISO fuel, mechanics, 72-hour DLOFC transient
+cargo run -p splinther-cli -- fuel benchmarks/triso_lame_benchmark.toml
+cargo run -p splinther-cli -- mechanics benchmarks/mms_3d_thermoelasticity.toml
+cargo run -p splinther-cli -- transient benchmarks/mhtgr350_dlofc_transient.toml
+
+# Phase 4: Brayton cycle & shielding variance reduction
+cargo run -p splinther-cli -- plant benchmarks/htgr_brayton_cycle.toml
+cargo run -p splinther-cli -- shielding benchmarks/shielding_concrete_attenuation.toml
+
+# Phase 5: generative design, CAD export, and multi-reactor reduced models
+cargo run -p splinther-cli -- optimize benchmarks/htgr_generative_topo_opt.toml
+cargo run -p splinther-cli -- export-cad benchmarks/htgr_generative_topo_opt.toml \
+  --out out/optimized_htgr_block.stl
+cargo run -p splinther-cli -- verify-design benchmarks/htgr_generative_topo_opt.toml
+cargo run -p splinther-cli -- pbmr benchmarks/pbmr400_equilibrium.toml
+cargo run -p splinther-cli -- msr benchmarks/msr_precursor_drift.toml
+cargo run -p splinther-cli -- sfr benchmarks/sfr_core_flowering.toml
+```
+
+## Python bindings
+
+```bash
+maturin build --release --manifest-path crates/splinther-py/Cargo.toml
+pip install target/wheels/splinther_neutronics-*.whl
+pytest crates/splinther-py/tests -q
+```
+
+The extension module is imported as `splinther_neutronics`; the wheel also ships
+the `splinther` namespace with optional Torch/JAX adapters. Exported fields and
+`FieldTensor` NumPy views are zero-copy and read-only; `FieldTensor.__dlpack__`
+exposes CPU float64 DLPack capsules with owned managed tensors.
+
+## Native GUI
+
+```bash
+cargo run -p splinther-gui -- examples/htgr_triso_block.toml
+```
+
+The GUI requires a Linux Wayland/X11 environment with `wgpu`. Headless GUI state
+and helper tests cover TOML comment-preserving editing, slice rasterization,
+live telemetry, transient timelines, P&ID layout, log-dose colormap, and
+generative-studio topology/Pareto utilities.
+
+## Documentation website
+
+This site is a Quarto website project rooted in `docs/`:
+
+```bash
+quarto preview docs
+quarto render docs
+```
+
+Rendered HTML is written to `docs/_site/` (ignored by Git). GitHub Actions
+builds the site and deploys it to GitHub Pages from `main`.
+
+## Next steps
+
+- [Architecture](architecture.qmd) — workspace boundaries and data flow.
+- [Physics modules](physics.qmd) — equations and implemented model scope.
+- [Workflows & benchmarks](workflows.qmd) — command and API references.
+- [Limitations](limitations.qmd) — required reading before using results.

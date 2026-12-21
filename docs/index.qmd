@@ -1,0 +1,110 @@
+---
+pagetitle: "SPLINTHER — Differentiable Nuclear Multiphysics"
+description: "Open-source differentiable nuclear multiphysics superapp for neutronics, thermal-hydraulics, fuel, mechanics, balance of plant, shielding, and generative design."
+sidebar: false
+toc: false
+---
+
+::: {.hero}
+# SPLINTHER {.title}
+
+::: {.lead}
+An open-source, differentiable nuclear multiphysics superapp built in Rust.
+SPLINTHER unifies neutron transport, thermal-hydraulics, fuel performance,
+structural mechanics, balance of plant, radiation shielding, and adjoint
+topology optimization behind one schema-driven workspace.
+:::
+
+::: {.badge-row}
+<span class="badge">Rust 2024 · Rust ≥1.85</span>
+<span class="badge blue">MPL-2.0</span>
+<span class="badge">Phases 0–5 implemented</span>
+<span class="badge amber">Research prototype · see limitations</span>
+:::
+
+[Get started](getting-started.qmd){.btn .btn-primary .btn-lg role="button"}
+[Explore the architecture](architecture.qmd){.btn .btn-outline-primary .btn-lg role="button"}
+[View on GitHub](https://github.com/splinther-group/splinther){.btn .btn-outline-secondary .btn-lg role="button" target="_blank"}
+:::
+
+::: {.feature-grid}
+::: {.feature-card}
+### Neutronics & depletion
+Continuous-energy Monte Carlo transport, deterministic multi-group diffusion
+with adjoint/GPT sensitivities, CRAM-16 depletion, and TRISO
+double-heterogeneity geometry.
+:::
+::: {.feature-card}
+### Coupled physics
+In-memory `FieldRegistry` exchange, conservative mesh transfer, Picard/Anderson
+coupling, adaptive transients, and checkpoint/restart.
+:::
+::: {.feature-card}
+### Thermal, fuel & mechanics
+3D solid FVM conduction, 1D channel/porous models, TRISO thermo-mechanics,
+metallic fuel pins, `Hex8` FEM elasticity, and core-flowering deformation.
+:::
+::: {.feature-card}
+### Balance of plant & shielding
+Recuperated helium Brayton / steam Rankine cycles, PID load-following, 1D
+photon attenuation, CADIS/FW-CADIS weight windows, dose/DPA/activation models.
+:::
+::: {.feature-card}
+### Generative design
+SIMP/Helmholtz density filtering, smooth Heaviside projection, coupled
+block-adjoint gradients, constrained optimization, POD-ROM, and watertight STL
+export.
+:::
+::: {.feature-card}
+### Multi-reactor expansion
+Pebble-bed HTGR recirculation, molten-salt precursor advection with xenon
+stripping, and sodium-fast-reactor core-flowering models.
+:::
+:::
+
+## At a glance
+
+| Phase | Focus | Primary crates |
+| :--- | :--- | :--- |
+| **0** | Foundation: units, geometry, nuclear data, HDF5 I/O, schema | `splinther-core`, `splinther-geom`, `splinther-data` |
+| **1** | Continuous-energy neutronics MVP, depletion, Python/GUI v0.1 | `splinther-neutronics`, `splinther-py`, `splinther-gui` |
+| **2** | Thermal-hydraulics, conservative coupling, deterministic adjoint | `splinther-thermo`, `splinther-coupling` |
+| **3** | TRISO fuel, mechanics FEM, point kinetics, DLOFC transients | `splinther-fuel`, `splinther-mechanics` |
+| **4** | Balance of plant, shielding, adaptive hardware interfaces | `splinther-plant`, `splinther-shielding` |
+| **5** | Generative topology optimization, DLPack/ML bridge, PBMR/MSR/SFR | `splinther-opt`, expanded reactor modules |
+
+## Quick start
+
+```bash
+# Clone and run the workspace verification suite
+git clone https://github.com/splinther-group/splinther.git
+cd splinther
+cargo test --workspace
+cargo deny check
+
+# Run a criticality eigenvalue benchmark
+cargo run -p splinther-cli -- run examples/htgr_triso_block.toml \
+  --particles 200 --inactive 2 --active 3
+
+# Run the Phase 5 generative design benchmark
+cargo run -p splinther-cli -- optimize benchmarks/htgr_generative_topo_opt.toml
+```
+
+::: {.callout-warning}
+## Research software — verify before use
+SPLINTHER is experimental alpha software. CI uses small synthetic HDF5 fixtures
+and CPU-only reduced-model benchmarks; real ENDF/OpenMC, NIST/ICRP, NEA PBMR-400,
+MSRE/CNRS, GPU, MPI, Torch/JAX, and regulatory-grade validations are not yet
+established. Read the authoritative [limitations register](limitations.qmd) and
+[`CAVEAT.md`](https://github.com/splinther-group/splinther/blob/main/CAVEAT.md)
+before interpreting results.
+:::
+
+## Explore the documentation
+
+- **[Getting started](getting-started.qmd)** — build, test, CLI, Python bindings, GUI, and local docs preview.
+- **[Architecture](architecture.qmd)** — crate isolation, in-memory data flow, configuration schema, and subagent quality pipeline.
+- **[Physics modules](physics.qmd)** — capabilities and governing model notes for every phase.
+- **[Workflows & benchmarks](workflows.qmd)** — CLI commands, benchmark suites, Python DLPack/differentiable APIs, and GUI helpers.
+- **[Verification](verification.qmd)** — VDD gates, automated test matrix, subagent protocol, and validation status.
+- **[Decision records](adr/index.qmd)** — ADRs 0001–0006 for architecture and Phase decisions.

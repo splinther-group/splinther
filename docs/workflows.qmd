@@ -1,0 +1,149 @@
+---
+title: "Workflows and Benchmarks"
+description: "CLI subcommands, benchmark configurations, Python APIs, DLPack tensors, and GUI helpers."
+---
+
+## CLI reference
+
+Run the CLI with `cargo run -p splinther-cli -- <command> [input]`. Use
+`--backend auto|cpu|wgpu|cuda` to select a hardware backend (currently CPU
+fallback for GPU feature flags).
+
+| Command | Purpose | Default input |
+| :--- | :--- | :--- |
+| `--check-phase0` (flag) | Schema, data load, geometry ray check, HDF5/XDMF smoke | `examples/htgr_pin_cell.toml` |
+| `run` | Monte Carlo criticality + tallies/output | `examples/htgr_triso_block.toml` |
+| `deplete` | CRAM-16 depletion chain integration | `examples/htgr_triso_block.toml` |
+| `mgxs` | Multi-group cross-section generation summary | `benchmarks/mhtgr350_coupled_steady.toml` |
+| `adjoint` | Deterministic forward/adjoint/GPT sensitivity solve | `benchmarks/mms_mg_diffusion.toml` |
+| `coupled-steady` | Picard/Anderson coupled steady solve | `benchmarks/mhtgr350_coupled_steady.toml` |
+| `transient` | Adaptive DLOFC transient with HDF5 checkpoints | `benchmarks/mhtgr350_dlofc_transient.toml` |
+| `fuel` | Standalone TRISO thermo-mechanics verification | `benchmarks/triso_lame_benchmark.toml` |
+| `mechanics` | Standalone mechanics/irradiation/deformation verification | `benchmarks/mms_3d_thermoelasticity.toml` |
+| `plant` | Brayton/Rankine cycle and load-following report | `benchmarks/htgr_brayton_cycle.toml` |
+| `shielding` | Photon attenuation, CADIS FOM, dose/DPA report | `benchmarks/shielding_concrete_attenuation.toml` |
+| `optimize` | Reduced generative HTGR block optimization + STL export | `benchmarks/htgr_generative_topo_opt.toml` |
+| `verify-design` | pcm + watertight-STL verification gate (optional `--mc-keff`) | `benchmarks/htgr_generative_topo_opt.toml` |
+| `export-cad` | Export optimized density iso-surface to STL/OBJ | `benchmarks/htgr_generative_topo_opt.toml` |
+| `pbmr` | Reduced pebble-bed recirculation equilibrium report | `benchmarks/pbmr400_equilibrium.toml` |
+| `msr` | Reduced molten-salt precursor drift + xenon stripping report | `benchmarks/msr_precursor_drift.toml` |
+| `sfr` | Reduced core-flowering + metallic pin report | `benchmarks/sfr_core_flowering.toml` |
+| `schema` | Export JSON Schema generated from Rust config structs | — |
+
+### Example sessions
+
+```bash
+# Eigenvalue run with particle/batch overrides
+cargo run -p splinther-cli -- run benchmarks/htgr_triso_unit_cell.toml \
+  --particles 5000 --inactive 20 --active 100
+
+# Deterministic adjoint/GPT check
+cargo run -p splinther-cli -- adjoint benchmarks/mms_mg_diffusion.toml
+
+# Generative design + verification + CAD
+cargo run -p splinther-cli -- optimize benchmarks/htgr_generative_topo_opt.toml
+cargo run -p splinther-cli -- verify-design benchmarks/htgr_generative_topo_opt.toml \
+  --mc-keff 1.05
+cargo run -p splinther-cli -- export-cad benchmarks/htgr_generative_topo_opt.toml \
+  --out out/optimized_block.obj
+```
+
+::: {.callout-important}
+The `verify-design` gate requires a caller-supplied `--mc-keff` from an
+independent high-fidelity calculation. Without it, the command reports
+`SKIPPED` and exits successfully; it does **not** run GPU continuous-energy
+Monte Carlo itself. The `pbmr`, `msr`, `sfr`, and `optimize` reports are reduced
+surrogates and print explicit qualifiers.
+:::
+
+## Benchmark configurations
+
+| File | Focus |
+| :--- | :--- |
+| `examples/htgr_pin_cell.toml` | Phase 0 schema/data/geometry smoke |
+| `examples/htgr_triso_block.toml` | Phase 1 TRISO block eigen/depletion |
+| `benchmarks/htgr_triso_unit_cell.toml` | TRISO unit-cell criticality |
+| `benchmarks/icsbep_godiva.toml` | Godiva-style criticality input |
+| `benchmarks/mms_mg_diffusion.toml` | Deterministic MMS diffusion/adjoint |
+| `benchmarks/mms_heat_conduction.toml` | Solid conduction MMS/coupling |
+| `benchmarks/mms_3d_thermoelasticity.toml` | `Hex8` thermo-elastic MMS/adjoint |
+| `benchmarks/mhtgr350_coupled_steady.toml` | Coupled neutronics/T-H surrogate |
+| `benchmarks/mhtgr350_dlofc_transient.toml` | 72-hour DLOFC adaptive transient |
+| `benchmarks/triso_lame_benchmark.toml` | TRISO Lamé stress verification |
+| `benchmarks/htgr_brayton_cycle.toml` | Recuperated Brayton + load-follow |
+| `benchmarks/htgr_core_to_grid_load_follow.toml` | Core-to-grid load-follow input |
+| `benchmarks/shielding_concrete_attenuation.toml` | Photon attenuation/CADIS dose |
+| `benchmarks/htgr_generative_topo_opt.toml` | SIMP topology optimization benchmark |
+| `benchmarks/pbmr400_equilibrium.toml` | Pebble-bed recirculation surrogate |
+| `benchmarks/msr_precursor_drift.toml` | Flowing precursor/xenon stripping surrogate |
+| `benchmarks/sfr_core_flowering.toml` | Core-flowering/metallic fuel surrogate |
+
+## Python bindings
+
+```python
+import numpy as np
+import splinther_neutronics as an
+
+sim = an.Simulation.from_toml("examples/htgr_triso_block.toml")
+result = sim.run_eigenvalue(particles=200, inactive=2, active=3)
+power = result.field("power_density")   # read-only zero-copy NumPy view
+
+# CPU float64 DLPack tensor with owned capsule lifetime
+tensor = an.FieldTensor([1.0, 2.5, 4.0])
+view = tensor.to_numpy()                # read-only zero-copy view
+arr = np.from_dlpack(tensor)            # DLPack consumer; buffer outlives `tensor`
+
+# Coupled block-adjoint differentiable objective
+reactor = an.DifferentiableReactor(20)
+theta = [0.3 + 0.01 * i for i in range(20)]
+value, grad = reactor.value_and_grad(theta)
+```
+
+Available classes/functions include `Simulation`, `SimulationResult`,
+`TransientSimulation`, `TransientHistory`, `ComputeBackend`,
+`PlantSimulation`, `ShieldingSimulation`, `FieldTensor`,
+`DifferentiableReactor`, and `pod_reconstruct`.
+
+Optional `splinther.torch.DifferentiableReactor` and
+`splinther.jax.DifferentiableReactor` adapt the scalar coupled objective as
+framework autograd layers; they transfer parameters through host Python lists
+(copies) and require PyTorch/JAX to be installed.
+
+## GUI
+
+```bash
+cargo run -p splinther-gui -- examples/htgr_triso_block.toml
+```
+
+The native GUI provides a comment-preserving TOML editor, 2D CSG/SDF/TRISO
+slicer, 3D mesh heatmap, live telemetry plots, and transient timeline helpers.
+The library also exposes headless v0.4/v1.0 helpers tested in CI: P&ID loop
+layout, log-dose colormap, topology-evolution frame stream/STL export, Pareto
+front filtering, and Markdown verification report generation.
+
+## Configuration schema
+
+All input blocks are part of `ReactorDefinition` in
+[`crates/splinther-core/src/config.rs`](https://github.com/splinther-group/splinther/blob/main/crates/splinther-core/src/config.rs):
+
+- `[simulation]`, `[materials.*]`, `[geometry]`, `[output]`, `[[tallies]]`
+- `[neutronics]`, `[depletion]`
+- `[thermo]`, `[coupling]`, `[transient]`, `[fuel]`, `[mechanics]`
+- `[plant]`, `[shielding]`
+- `[optimization]`, `[pbmr]`, `[msr]`, `[sfr]`
+
+Generate the current JSON Schema with:
+
+```bash
+cargo run -p splinther-cli -- schema --out schema/splinther.schema.json
+```
+
+## Documentation build
+
+```bash
+quarto preview docs
+quarto render docs
+```
+
+The GitHub Pages workflow deploys the rendered site from `docs/_site/` on
+pushes to `main`.

@@ -1,0 +1,77 @@
+project:
+  type: website
+  output-dir: _site
+  render:
+    - "*.qmd"
+    - "adr/*.md"
+
+website:
+  title: "SPLINTHER"
+  description: "Open-source differentiable nuclear multiphysics superapp for neutronics, thermal-hydraulics, fuel, mechanics, balance of plant, shielding, and generative design."
+  site-url: "https://splinther-group.github.io/splinther/"
+  repo-url: "https://github.com/splinther-group/splinther"
+  repo-branch: main
+  repo-subdir: docs
+  repo-actions: [edit, issue]
+  favicon: images/logo.svg
+  navbar:
+    background: primary
+    logo: images/logo.svg
+    title: "SPLINTHER"
+    pinned: true
+    search: true
+    left:
+      - text: "Home"
+        href: index.qmd
+      - text: "Guide"
+        href: getting-started.qmd
+      - text: "Architecture"
+        href: architecture.qmd
+      - text: "Physics"
+        href: physics.qmd
+      - text: "Workflows"
+        href: workflows.qmd
+      - text: "Verification"
+        href: verification.qmd
+      - text: "ADRs"
+        href: adr/index.qmd
+    right:
+      - text: "Limitations"
+        href: limitations.qmd
+      - icon: github
+        href: "https://github.com/splinther-group/splinther"
+        aria-label: "GitHub repository"
+  sidebar:
+    style: docked
+    logo: images/logo.svg
+    search: true
+    contents:
+      - section: "Overview"
+        contents:
+          - index.qmd
+          - getting-started.qmd
+          - architecture.qmd
+      - section: "Documentation"
+        contents:
+          - physics.qmd
+          - workflows.qmd
+          - verification.qmd
+          - limitations.qmd
+      - section: "Decision Records"
+        contents:
+          - adr/index.qmd
+  page-footer:
+    left: "SPLINTHER · MPL-2.0 · Experimental research software"
+    center: "See [CAVEAT.md](https://github.com/splinther-group/splinther/blob/main/CAVEAT.md) for the authoritative limitations register"
+    right: "Built with [Quarto](https://quarto.org)"
+
+format:
+  html:
+    theme: cosmo
+    css: styles.css
+    toc: true
+    toc-depth: 3
+    code-copy: true
+    code-overflow: wrap
+    link-external-newwindow: true
+    anchor-sections: true

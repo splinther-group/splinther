@@ -68,7 +68,19 @@ pip install target/wheels/splinther_neutronics-*.whl
 pytest crates/splinther-py/tests -q
 ```
 
-See `docs/adr/` (0001–0006) for architecture and verification notes, and
-`CAVEAT.md` for known limitations. Phase 5 verification in CPU-only CI covers
+## Documentation
+
+The Quarto website documentation lives in `docs/` (project type `website`,
+rendered to `docs/_site/` and deployed to GitHub Pages by
+`.github/workflows/pages.yml`):
+
+```bash
+quarto preview docs
+quarto render docs
+```
+
+Start with [docs/index.qmd](docs/index.qmd) or the published site at
+<https://splinther-group.github.io/splinther/>. See `docs/adr/` (0001–0006) for
+architecture and verification notes, and `CAVEAT.md` for known limitations. Phase 5 verification in CPU-only CI covers
 reduced surrogate models; real GPU MC, Torch/JAX gradcheck, and PBMR/MSR/SFR
 reference benchmarks remain external/hardware-gated follow-ups.
