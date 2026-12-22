@@ -62,6 +62,25 @@ stripping, and sodium-fast-reactor core-flowering models.
 :::
 :::
 
+::: {.stat-grid}
+::: {.stat}
+<div class="stat-value">6</div>
+<div class="stat-label">Phases 0–5</div>
+:::
+::: {.stat}
+<div class="stat-value">14</div>
+<div class="stat-label">Workspace crates</div>
+:::
+::: {.stat}
+<div class="stat-value">6</div>
+<div class="stat-label">Architecture records</div>
+:::
+::: {.stat}
+<div class="stat-value">MPL-2.0</div>
+<div class="stat-label">Open-source license</div>
+:::
+:::
+
 ## At a glance
 
 | Phase | Focus | Primary crates |
