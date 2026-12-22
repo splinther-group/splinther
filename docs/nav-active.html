@@ -1,0 +1,45 @@
+<script>
+(function () {
+  function normalizePath(value) {
+    try {
+      var path = new URL(value, window.location.href).pathname;
+      path = path.replace(/\/index\.html$/, "/");
+      if (!path.endsWith("/") && !path.endsWith(".html")) {
+        path += "/";
+      }
+      return path;
+    } catch (err) {
+      return "";
+    }
+  }
+
+  function updateNavbarActive() {
+    var current = normalizePath(window.location.href);
+    var links = document.querySelectorAll(".navbar .nav-link");
+    links.forEach(function (link) {
+      var href = link.getAttribute("href");
+      if (!href || href.charAt(0) === "#") {
+        return;
+      }
+      var target = normalizePath(href);
+      var isActive = target === current;
+      if (!isActive && target.endsWith("/") && current.indexOf(target) === 0) {
+        isActive = true;
+      }
+      link.classList.toggle("active", isActive);
+      if (isActive) {
+        link.setAttribute("aria-current", "page");
+      } else {
+        link.removeAttribute("aria-current");
+      }
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", updateNavbarActive);
+  } else {
+    updateNavbarActive();
+  }
+  window.addEventListener("load", updateNavbarActive);
+})();
+</script>

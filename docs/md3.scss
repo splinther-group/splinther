@@ -637,6 +637,27 @@ h1, h2, h3, h4, h5, h6 {
   p { color: var(--md-sys-color-on-surface); }
 }
 
+// Quarto gives callout headers their own light-background colors regardless of
+// dark mode; make the header inherit the tonal callout surface so the title
+// and icon always have contrast.
+div.callout.callout-style-default > .callout-header,
+div.callout.callout-style-simple > .callout-header,
+.callout > .callout-header {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: inherit !important;
+  opacity: 1 !important;
+  border: none !important;
+  padding-left: 0.2rem !important;
+  padding-right: 0.2rem !important;
+}
+
+@media (prefers-color-scheme: dark) {
+  .callout-icon::before {
+    filter: brightness(1.9) saturate(0.55);
+  }
+}
+
 .callout-note {
   background: var(--md-sys-color-primary-container) !important;
   color: var(--md-sys-color-on-primary-container) !important;
