@@ -395,7 +395,10 @@
 - **v1.0.0 publishable Linux `AppImage`/`deb`, `crates.io`, and PyPI release
   artifacts** were not produced; workspace version remains `0.1.0-alpha.0`,
   wheel is debug/linux-tagged, and the release/package-hygiene exit gate remains
-  pending.
+  pending. A GitHub Release workflow now packages a stripped Linux x86_64
+  `splinther-cli` `.tar.gz`/`.sha256` executable asset (see
+  `.github/workflows/release.yml`); GUI/AppImage/deb, aarch64 binaries, PyPI
+  wheels, and crates.io publishing remain follow-ups.
 - **`AGENTS.md`/`CONTRIBUTING.md` consistency pass:** fixed stale spec filenames
   (`nuclear_reactor_superapp_master_plan.md`, `phase_N_technical_specification.md`),
   removed the nonexistent `k_infinity` doc example, corrected claims about
@@ -463,3 +466,10 @@
   3σ MC bounds; qualified CLI surrogate PASS labels; workspace manifest/unused-
   dependency cleanup; physics rustdoc equations/citations; runtime-only schema
   documentation. Full-core/GPU/reference benchmark validation remains deferred.
+- **2026-12-22 (Quarto site + release executable):** Added the Quarto GitHub
+  Pages documentation website (`docs/`, `.github/workflows/pages.yml`) and
+  updated `actions/checkout` to v7.0.1 because the repository uses Git SHA-256
+  object format (v4 could not fetch 64-hex commits). Added
+  `.github/workflows/release.yml` to build/package the Linux x86_64
+  `splinther-cli` executable and upload tarball/checksum assets to GitHub
+  Releases; full v1.0 AppImage/deb/PyPI/crates packaging remains deferred.

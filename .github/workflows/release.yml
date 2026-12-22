@@ -1,0 +1,95 @@
+name: Release Executable
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to create/update (e.g. v0.1.0-alpha.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-cli-linux:
+    name: Build splinther-cli (Linux x86_64)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1  # v6.0.3+ supports SHA-256 repositories
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-release-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config cmake libssl-dev
+
+      - name: Build release CLI executable
+        run: cargo build --release --locked -p splinther-cli
+
+      - name: Smoke test executable
+        run: |
+          ./target/release/splinther-cli --version
+          ./target/release/splinther-cli --check-phase0 examples/htgr_pin_cell.toml
+
+      - name: Package release assets
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          ASSET="splinther-cli-${TAG}-x86_64-unknown-linux-gnu"
+          mkdir -p dist release
+          cp target/release/splinther-cli "dist/splinther-cli"
+          chmod +x dist/splinther-cli
+          strip dist/splinther-cli || true
+          tar -C dist -czf "release/${ASSET}.tar.gz" splinther-cli
+          (cd release && sha256sum "${ASSET}.tar.gz" > "${ASSET}.tar.gz.sha256")
+          (cd release && sha256sum -c "${ASSET}.tar.gz.sha256")
+          ./dist/splinther-cli --version > release/SPLINTHER_CLI_VERSION.txt
+          ls -lh release
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: splinther-cli-linux-x86_64
+          path: release/*
+
+      - name: Publish GitHub Release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            PRERELEASE_FLAG=""
+            case "$TAG" in
+              *alpha*|*beta*|*rc*) PRERELEASE_FLAG="--prerelease" ;;
+            esac
+            gh release create "$TAG" \
+              --target "$GITHUB_SHA" \
+              --title "SPLINTHER $TAG" \
+              --generate-notes \
+              $PRERELEASE_FLAG
+          fi
+          gh release upload "$TAG" release/* --clobber
+          gh release view "$TAG" --json url,name,assets \
+            --jq '{url, name, assets: [.assets[].name]}'

@@ -68,6 +68,14 @@ pip install target/wheels/splinther_neutronics-*.whl
 pytest crates/splinther-py/tests -q
 ```
 
+## Releases
+
+Pushing a version tag (for example `git tag v0.1.0-alpha.0 && git push origin v0.1.0-alpha.0`)
+or manually running the **Release Executable** GitHub Actions workflow builds
+the Linux `x86_64` `splinther-cli` binary and attaches a `.tar.gz` archive plus
+its `.sha256` checksum to the GitHub Releases page. Pre-release tags containing
+`alpha`, `beta`, or `rc` are published as GitHub pre-releases.
+
 ## Documentation
 
 The Quarto website documentation lives in `docs/` (project type `website`,
