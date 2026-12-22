@@ -127,6 +127,7 @@ $md3-dark: (
   --md-sys-font-body: "Roboto", "Noto Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --md-sys-font-mono: "JetBrains Mono", "Roboto Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
 
+  --md-sys-code-block-bg: #ffffff;
   --md-sys-syntax-kw: #6d28d9;
   --md-sys-syntax-st: #0f766e;
   --md-sys-syntax-co: #64748b;
@@ -146,6 +147,7 @@ $md3-dark: (
   --md-sys-elevation-1: 0 1px 3px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.35);
   --md-sys-elevation-2: 0 2px 6px 2px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.35);
   --md-sys-elevation-3: 0 4px 12px 2px rgba(0, 0, 0, 0.50), 0 1px 3px rgba(0, 0, 0, 0.40);
+  --md-sys-code-block-bg: #171d1d;
   --md-sys-syntax-kw: #c4b5fd;
   --md-sys-syntax-st: #5eead4;
   --md-sys-syntax-co: #9ca3af;
@@ -314,7 +316,33 @@ h1, h2, h3, h4, h5, h6 {
   padding: 1rem 0.75rem 1.5rem;
 }
 
-.sidebar-logo-link .sidebar-logo {
+#quarto-sidebar > .sidebar-header,
+.sidebar-header {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 20;
+  background: var(--md-sys-color-surface-container-low);
+  padding: 0.55rem 0 0.45rem !important;
+  margin: 0 !important;
+  text-align: center;
+}
+
+.sidebar-logo-link {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  text-decoration: none;
+}
+
+.sidebar-logo-link .sidebar-logo,
+.sidebar-logo {
+  width: 44px !important;
+  height: 44px !important;
+  max-width: 44px !important;
+  max-height: 44px !important;
+  padding: 0 !important;
+  margin: 0 auto;
+  object-fit: contain;
   border-radius: var(--md-sys-shape-corner-medium);
 }
 
@@ -713,9 +741,24 @@ code {
   padding: 0.12rem 0.35rem;
 }
 
+// Inline code needs higher specificity than Quarto's `p code:not(.sourceCode)`.
+.content code:not(.sourceCode),
+p code:not(.sourceCode),
+li code:not(.sourceCode),
+td code:not(.sourceCode),
+th code:not(.sourceCode),
+a code:not(.sourceCode) {
+  background: var(--md-sys-color-surface-container-high) !important;
+  color: var(--md-sys-color-on-surface) !important;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-small);
+  padding: 0.08rem 0.36rem !important;
+  font-weight: 500;
+}
+
 div.sourceCode,
 pre.sourceCode {
-  background: var(--md-sys-color-surface-container-lowest) !important;
+  background: var(--md-sys-code-block-bg) !important;
   border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: var(--md-sys-shape-corner-medium);
   box-shadow: none !important;
@@ -727,29 +770,87 @@ div.sourceCode {
 
   pre {
     margin: 0;
-    padding: 1rem 1.1rem;
+    padding: 1rem 1.15rem;
     background: transparent !important;
     border: none;
     border-radius: 0;
   }
 
-  code {
-    background: transparent;
-    color: var(--md-sys-color-on-surface);
+  code,
+  code.sourceCode,
+  pre code.sourceCode {
+    background: transparent !important;
+    color: var(--md-sys-color-on-surface) !important;
     padding: 0;
     border-radius: 0;
     font-size: 0.86rem;
-    line-height: 1.55;
+    line-height: 1.6;
   }
-}
 
-.sourceCode {
-  .kw { color: var(--md-sys-syntax-kw); font-weight: 600; }
-  .st, .at, .bu { color: var(--md-sys-syntax-st); }
-  .co { color: var(--md-sys-syntax-co); font-style: italic; }
-  .fu, .cf, .im, .dt, .ex { color: var(--md-sys-syntax-fu); }
-  .dv, .fl, .bn { color: var(--md-sys-syntax-dv); }
-  .op { color: var(--md-sys-syntax-op); }
+  // Override Pandoc/Quarto wrapper spans (`pre > code.sourceCode > span`)
+  // which otherwise force a dark base color in both light and dark schemes.
+  pre > code.sourceCode > span,
+  code.sourceCode > span,
+  code.sourceCode span {
+    color: var(--md-sys-color-on-surface) !important;
+  }
+
+  code.sourceCode span.kw,
+  pre.sourceCode code.sourceCode span.kw {
+    color: var(--md-sys-syntax-kw) !important;
+    font-weight: 600;
+  }
+
+  code.sourceCode span.st,
+  code.sourceCode span.at,
+  code.sourceCode span.bu,
+  code.sourceCode span.ch,
+  code.sourceCode span.ss,
+  code.sourceCode span.vs,
+  pre.sourceCode code.sourceCode span.st,
+  pre.sourceCode code.sourceCode span.at {
+    color: var(--md-sys-syntax-st) !important;
+  }
+
+  code.sourceCode span.co,
+  code.sourceCode span.cv,
+  code.sourceCode span.in,
+  code.sourceCode span.an,
+  code.sourceCode span.wa,
+  code.sourceCode span.do,
+  code.sourceCode span.sc {
+    color: var(--md-sys-syntax-co) !important;
+    font-style: italic;
+  }
+
+  code.sourceCode span.fu,
+  code.sourceCode span.cf,
+  code.sourceCode span.im,
+  code.sourceCode span.dt,
+  code.sourceCode span.ex,
+  pre.sourceCode code.sourceCode span.fu,
+  pre.sourceCode code.sourceCode span.cf,
+  pre.sourceCode code.sourceCode span.ex {
+    color: var(--md-sys-syntax-fu) !important;
+  }
+
+  code.sourceCode span.dv,
+  code.sourceCode span.fl,
+  code.sourceCode span.bn,
+  code.sourceCode span.cn,
+  pre.sourceCode code.sourceCode span.dv,
+  pre.sourceCode code.sourceCode span.bn {
+    color: var(--md-sys-syntax-dv) !important;
+  }
+
+  code.sourceCode span.op,
+  code.sourceCode span.va,
+  code.sourceCode span.ot,
+  code.sourceCode span.pp,
+  code.sourceCode span.er,
+  code.sourceCode span.al {
+    color: var(--md-sys-syntax-op) !important;
+  }
 }
 
 .code-copy-button,
@@ -766,20 +867,29 @@ div.sourceCode {
   padding-top: 1rem;
 }
 
-#TOC {
+#TOC,
+.sidebar nav[role="doc-toc"] {
   .nav-link,
   a {
     @include md3-typography(0.8rem, 1.2rem, 500, 0.1px);
     color: var(--md-sys-color-on-surface-variant) !important;
     border-radius: var(--md-sys-shape-corner-full);
-    padding: 0.35rem 0.65rem !important;
-    margin: 0.08rem 0;
+    border-left: none !important;
+    border-right: none !important;
+    padding: 0.35rem 0.7rem !important;
+    margin: 0.1rem 0;
     text-decoration: none;
+    background-color: transparent;
 
-    &:hover { background: var(--md-sys-state-hover); color: var(--md-sys-color-on-surface) !important; }
+    &:hover {
+      background: var(--md-sys-state-hover);
+      color: var(--md-sys-color-on-surface) !important;
+    }
+
     &.active {
       background: var(--md-sys-color-primary-container);
       color: var(--md-sys-color-on-primary-container) !important;
+      border-left: none !important;
       font-weight: 600;
     }
   }

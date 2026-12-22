@@ -21,8 +21,6 @@ website:
     pinned: true
     search: true
     left:
-      - text: "Home"
-        href: index.qmd
       - text: "Guide"
         href: getting-started.qmd
       - text: "Architecture"
