@@ -316,33 +316,7 @@ h1, h2, h3, h4, h5, h6 {
   padding: 1rem 0.75rem 1.5rem;
 }
 
-#quarto-sidebar > .sidebar-header,
-.sidebar-header {
-  position: sticky !important;
-  top: 0 !important;
-  z-index: 20;
-  background: var(--md-sys-color-surface-container-low);
-  padding: 0.55rem 0 0.45rem !important;
-  margin: 0 !important;
-  text-align: center;
-}
-
-.sidebar-logo-link {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  text-decoration: none;
-}
-
-.sidebar-logo-link .sidebar-logo,
-.sidebar-logo {
-  width: 44px !important;
-  height: 44px !important;
-  max-width: 44px !important;
-  max-height: 44px !important;
-  padding: 0 !important;
-  margin: 0 auto;
-  object-fit: contain;
+.sidebar-logo-link .sidebar-logo {
   border-radius: var(--md-sys-shape-corner-medium);
 }
 
